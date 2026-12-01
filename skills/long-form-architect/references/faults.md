@@ -43,6 +43,8 @@ the gate looks for what should not be.
 | A vehicle or building of another kind | Against the lock |
 | Light from the other side inside one scene | Against the scene's master |
 | People on the wrong side | Against the scene's line |
+| A person who has changed place with no shot of them moving | Against where the scene puts them |
+| A person standing in one shot and seated in its partner | The pair of over-shoulders: check eye heights |
 | A thing in the wrong state | Against the state table |
 | Colour that jumps between clips | In the cut, before the grade |
 

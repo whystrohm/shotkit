@@ -249,6 +249,10 @@
                 "wears": {
                   "type": "string",
                   "description": "What they wear here, when it differs from their lock."
+                },
+                "where": {
+                  "type": "string",
+                  "description": "Where they are in the place for the whole scene, in a few words: seated at the table, standing by the door."
                 }
               }
             }

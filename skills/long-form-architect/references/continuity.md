@@ -29,7 +29,15 @@ Rules:
    (hands, backs, boots, shapes against the light) needs no lock and no reference.
 5. Every person in the background is written as someone different. A model copies the
    reference face onto everyone it can.
-6. A video generator may take a first frame and no reference pictures. Then a face
+6. Locks must agree with each other. A prop's picture is made in its place, as an edit
+   of the place's lock, so the table and the lamp beside it are the same table and lamp.
+   Two locks that show the same thing two ways will split every shot made from them.
+7. A detail that sits on one side is named with its side: "a darn on the left elbow",
+   "a scar over the right eye". Both views in a lock picture must show it the same way.
+8. A lock picture carries everything in it into every shot: the season behind a person,
+   the mud on a coat. Make it in the state the story starts in, in front of the right
+   background.
+9. A video generator may take a first frame and no reference pictures. Then a face
    holds only through its first frame. Every clip starts from an approved still.
 
 ## State
@@ -55,7 +63,8 @@ that opens the film shows the torn coat.
 ## Per scene
 
 - One hour and one light. See `coverage.md`.
-- Who stands on which side.
+- Who stands on which side, and where: "seated at the table", "standing by the door".
+  A person does not change place between two shots without a shot of them moving.
 - What each person wears, if it differs from their lock.
 - The weather.
 

@@ -872,7 +872,7 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
   }
 
   function sceneHead(sc) {
-    var who = (sc.who || []).map(function (w) { return w.name + (w.side ? " " + w.side : ""); }).join(", ");
+    var who = (sc.who || []).map(function (w) { return w.name + (w.side ? " " + w.side : "") + (w.where ? " (" + w.where + ")" : ""); }).join(", ");
     return el("div", { class: "scene", id: sc.id },
       el("div", { class: "scene__n", text: "Scene " + String(+sc.n || sc.n) }),
       el("div", { class: "scene__t" }, el("b", { text: sc.title }),

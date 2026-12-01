@@ -416,7 +416,7 @@ def read_scenes(shots_doc: dict, shots: list[dict], lock_names: dict[str, str]) 
             "weather": raw.get("weather"),
             "purpose": raw.get("purpose"),
             "place": lock_names.get(raw.get("place")),
-            "who": [{"name": lock_names.get(w.get("lock"), w.get("lock")), "side": w.get("side")}
+            "who": [{"name": lock_names.get(w.get("lock"), w.get("lock")), "side": w.get("side"), "where": w.get("where")}
                     for w in raw.get("who") or [] if isinstance(w, dict)],
             "shots": [s["id"] for s in members],
             "seconds": round(seconds, 2),
