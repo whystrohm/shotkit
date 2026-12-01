@@ -57,6 +57,12 @@ Header lines:
 `# refs:` lists the lock pictures of the people, then the place, then any prop in the
 shot. The order is the order the prompt numbers them in.
 
+A picture sets the framing more strongly than the words do. A shot that looks out of a
+place, through its window or its door, gets no picture of the inside: send no place
+reference, describe the view first, and say only the edges of the frame show. In the
+test, a view through the kitchen window came back as the kitchen twice while the
+kitchen picture was sent.
+
 ## The check
 
 Each sketch gets a critique in `critiques/sketches/round-N/`, in the critic's format.
