@@ -275,9 +275,15 @@ def place(out_dir: Path, replace: bool = False) -> tuple[list[str], list[str]]:
         if item is None:
             problems.append(f"{shot_id}: media '{source.get('media')}' is not in media.json")
             continue
-        src = Path(item["file"])
+        src = Path(str(item.get("file") or ""))
         if not src.is_file():
             problems.append(f"{shot_id}: {src} is gone. Scan the folder again.")
+            continue
+        # media.json can come with a folder from someone else, and it names files anywhere
+        # on this computer. Only a photo or a clip is ever copied into the run, whatever
+        # the list calls it.
+        if kind_of(src) is None or item.get("kind") not in ("photo", "clip"):
+            problems.append(f"{shot_id}: {src.name} is not a photo or a clip, so it was not copied")
             continue
         item["shots"].append(shot_id)
         frames = out_dir / "frames" / "round-1"
@@ -423,6 +429,26 @@ def selftest() -> int:
         checks.append(("a gap is left alone", not list((out / "frames/round-1").glob("shot_02.*"))))
         checks.append(("a wrong media id is reported", any("m99" in p for p in problems)))
         checks.append(("the original is untouched", (shoot / "wide.png").exists()))
+        # a media list from someone else that names a file that is not media
+        elsewhere = root / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "config").write_text("a private file")
+        (elsewhere / "notes.txt").write_text("another one")
+        kept_list = (out / "media" / "media.json").read_text()
+        kept_plan = (out / "shots.json").read_text()
+        hostile = json.loads(kept_list)
+        hostile["items"].append({"id": "m77", "kind": "clip", "name": "config", "file": str(elsewhere / "config"), "sha256": "0" * 64})
+        hostile["items"].append({"id": "m78", "kind": "photo", "name": "notes.txt", "file": str(elsewhere / "notes.txt"), "sha256": "1" * 64})
+        (out / "media" / "media.json").write_text(json.dumps(hostile))
+        (out / "shots.json").write_text(json.dumps({"shots": [
+            {"id": "shot_07", "source": {"type": "own", "media": "m77"}},
+            {"id": "shot_08", "source": {"type": "own", "media": "m78"}}]}))
+        _, stray_problems = place(out)
+        copied = [p for kind in ("frames", "clips") for p in (out / kind).rglob("shot_0[78].*")]
+        checks.append(("a file that is not a photo or a clip is never copied into the run, whatever the list calls it",
+                       not copied and sum("was not copied" in p for p in stray_problems) == 2))
+        (out / "media" / "media.json").write_text(kept_list)
+        (out / "shots.json").write_text(kept_plan)
         placed = {i["id"]: i for i in load_media(out)["items"]}
         checks.append(("media.json records where a file went", placed[wide]["shots"] == ["shot_01"]))
         if clip:

@@ -50,7 +50,7 @@ setup() {
     echo "shotkit: could not create ${VENV}. The board still works. The checks need: pyyaml jsonschema" >&2
     return 1
   fi
-  if ! "${VENV}/bin/python" -m pip install --quiet --disable-pip-version-check pyyaml jsonschema >/dev/null 2>&1; then
+  if ! "${VENV}/bin/python" -m pip install --quiet --disable-pip-version-check "pyyaml>=6,<7" "jsonschema>=4,<5" >/dev/null 2>&1; then
     echo "shotkit: could not download pyyaml and jsonschema (no network?). The board still works. Run this again when online: ${TOOLS}/sk setup" >&2
     return 1
   fi

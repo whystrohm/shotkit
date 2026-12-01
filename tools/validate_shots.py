@@ -50,6 +50,7 @@ from _shotkit import (
     as_overlay_ids,
     as_shot_ids,
     capability_ids,
+    folder_ref,
     load_json,
     palette_hexes,
     parse_typography,
@@ -593,7 +594,11 @@ def validate_set(shots_path: Path) -> tuple[list[str], list[str]]:
     brand_text: str | None = None
     if isinstance(brand_ref, str):
         brand_path = base / brand_ref
-        if brand_path.exists():
+        outside = check_brand_ref(base, brand_ref)
+        errors += outside
+        if outside:
+            pass
+        elif brand_path.exists():
             brand_text = brand_path.read_text(encoding="utf-8")
         else:
             errors.append(
@@ -621,10 +626,23 @@ def _resolve_target(raw: str) -> Path | None:
     return path if path.exists() else None
 
 
+def check_brand_ref(base: Path, brand_ref: str) -> list[str]:
+    """
+    The brand lock is a file inside the run folder. Every tool treats one that is an
+    address, or a path that leaves the folder, as missing, so the plan check says it first.
+    """
+    if folder_ref(base, brand_ref)[1] is None:
+        return [f"brand: brand_lock_ref '{brand_ref}' must be a file inside {base}, "
+                f"not an address or a path that leaves it"]
+    return []
+
+
 def selftest() -> int:
     """Prove the cross-field checks fire. Fixtures are in-memory, no files touched."""
     ok = True
     cases = [
+        ("a brand lock path that leaves the run folder", lambda: check_brand_ref(Path("output"), "../../.ssh/config")),
+        ("a brand lock that is an address", lambda: check_brand_ref(Path("output"), "javascript:alert(1)")),
         (
             "end not after start",
             lambda: check_timing(

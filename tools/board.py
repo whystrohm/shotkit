@@ -47,6 +47,8 @@ from _shotkit import (
     TEXT_ID_RE,
     as_overlay_ids,
     capability_map,
+    folder_ref,
+    inside,
     is_unconfigured,
     iso_instant,
     load_json,
@@ -384,6 +386,9 @@ def read_media(out_dir: Path, inline: bool) -> dict:
 
 
 def frame_entry(out_dir: Path, path: Path, round_no: int, inline: bool) -> dict:
+    # A portable board carries the picture's bytes. A file that is a link out of the run
+    # folder is shown by its path only, never embedded.
+    inline = inline and inside(out_dir, path)
     rel = str(path.relative_to(out_dir))
     if inline:
         mime = MIME.get(path.suffix.lstrip(".").lower(), "image/png")
@@ -963,7 +968,11 @@ def build(out_dir: Path, inline_images: bool = False, rendered_at: str | None = 
     overlays_doc, ov_err = load_json(out_dir / "text-overlays.json")
     overlays_by_id = {}
     if not ov_err and isinstance(overlays_doc, dict):
-        overlays_by_id = {o["id"]: o for o in overlays_doc.get("overlays", []) if o.get("id")}
+        # An overlay id becomes part of a file name in an export, so only a real one is kept.
+        overlays_by_id = {
+            o["id"]: o for o in overlays_doc.get("overlays") or []
+            if isinstance(o, dict) and isinstance(o.get("id"), str) and TEXT_ID_RE.match(o["id"])
+        }
 
     run_doc, run_err = load_json(out_dir / "run.json")
     if run_err or not isinstance(run_doc, dict):
@@ -972,10 +981,16 @@ def build(out_dir: Path, inline_images: bool = False, rendered_at: str | None = 
             warnings.append("no run.json in this folder, so the board cannot check the files against it")
 
     project = shots_doc.get("project") or {}
-    brand_ref = shots_doc.get("brand_lock_ref") or "brand-lock.snapshot.md"
-    brand = read_brand(out_dir / brand_ref)
+    brand_ref, brand_path = folder_ref(out_dir, shots_doc.get("brand_lock_ref"), "brand-lock.snapshot.md")
+    if brand_path is not None:
+        brand = read_brand(brand_path)
+    else:
+        # The lock's whole text goes into the page. A plan that points it outside the
+        # run folder would put some other file there, so it is treated as missing.
+        brand = {"found": False, "palette": [], "fonts": {}, "name": None}
+        warnings.append(f"brand lock {brand_ref} is outside this folder, so it was not read")
     brand["ref"] = brand_ref
-    if not brand["found"] and shots_doc.get("shots"):
+    if not brand["found"] and shots_doc.get("shots") and brand_path is not None:
         warnings.append(f"brand lock {brand_ref} is missing")
 
     prompts_by_shot, generators_seen = read_prompts(out_dir)
@@ -1284,7 +1299,7 @@ def move_overlay(out_dir: Path, overlay_id: str, position) -> tuple[int, dict]:
     return (200, {"saved": overlay_id, "position": position})
 
 
-def client_preview(out_dir: Path, auto_print: bool) -> str:
+def client_preview(out_dir: Path, auto_print: bool, web_fonts: bool = True) -> str:
     """The client preview page for this folder, built now, for printing to PDF."""
     import importlib.util
     from types import SimpleNamespace
@@ -1292,7 +1307,7 @@ def client_preview(out_dir: Path, auto_print: bool) -> str:
     spec = importlib.util.spec_from_file_location("shots_to_html", Path(__file__).with_name("shots-to-html.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    args = SimpleNamespace(inline_images=False, rendered_at=None, no_web_fonts=False, out="preview.html")
+    args = SimpleNamespace(inline_images=False, rendered_at=None, no_web_fonts=not web_fonts, out="preview.html")
     context, _ = module.build_context(out_dir, args)
     page = module.render(module.read_template("preview.html.tpl"), context)
     if auto_print:
@@ -1300,7 +1315,8 @@ def client_preview(out_dir: Path, auto_print: bool) -> str:
     return page
 
 
-def serve(out_dir: Path, port: int, open_browser: bool) -> int:
+def make_server(out_dir: Path, port: int, web_fonts: bool = True):
+    """The live board's server, bound to this machine only, or None when no port is free."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from urllib.parse import parse_qs, unquote, urlparse
 
@@ -1318,24 +1334,68 @@ def serve(out_dir: Path, port: int, open_browser: bool) -> int:
             self.end_headers()
             self.wfile.write(body)
 
+        def addresses(self) -> tuple[str, str]:
+            port = self.server.server_address[1]
+            return (f"127.0.0.1:{port}", f"localhost:{port}")
+
+        def allowed(self) -> bool:
+            # The board answers only to its own address. A page on another site can point
+            # its name at 127.0.0.1, but the browser still sends that name as Host, so
+            # the request is refused before anything is read or written.
+            return self.headers.get("Host", "") in self.addresses()
+
         def local(self) -> bool:
-            # Only a page this server sent may write a frame. A request from any other
-            # site carries that site's Origin and is refused.
+            # Only a page this server sent may write. A request from any other site
+            # carries that site's Origin and is refused.
             origin = self.headers.get("Origin")
-            host = self.headers.get("Host", "")
-            return origin is None or origin in (f"http://{host}",)
+            return origin is None or origin in tuple(f"http://{a}" for a in self.addresses())
+
+        def body_length(self) -> int:
+            """The Content-Length, or -1 when it is missing its number or below zero."""
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return -1
+            return length if length >= 0 else -1
+
+        def answer(self, handle) -> None:
+            if not self.allowed():
+                self.send(403, b'{"error":"refused"}', "application/json")
+                return
+            try:
+                handle()
+            except ValueError:
+                # A path or a length that cannot be read.
+                self.refuse(400, "bad request")
+            except (Exception, SystemExit) as problem:
+                # A broken file in the run folder. Say which in the terminal, and answer plainly.
+                print(f"  board: {self.command} {self.path.split('?')[0]} failed: {str(problem).strip() or type(problem).__name__}",
+                      file=sys.stderr)
+                self.refuse(500, "the board could not be built. The terminal says why")
+
+        def refuse(self, status: int, why: str) -> None:
+            try:
+                self.send(status, json.dumps({"error": why}).encode(), "application/json")
+            except OSError:
+                pass
 
         def do_GET(self):
+            self.answer(self.get)
+
+        def do_POST(self):
+            self.answer(self.post)
+
+        def get(self):
             url = urlparse(self.path)
             if url.path in ("/", "/board.html"):
-                data, _ = build(root, live=True)
+                data, _ = build(root, live=True, web_fonts=web_fonts)
                 self.send(200, render(data).encode("utf-8"), "text/html; charset=utf-8")
                 return
             if url.path == "/__preview":
                 if not (root / "shots.json").exists():
                     self.send(404, b"no plan yet", "text/plain")
                     return
-                page = client_preview(root, "print" in parse_qs(url.query))
+                page = client_preview(root, "print" in parse_qs(url.query), web_fonts)
                 self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
                 return
             if url.path == "/__stamp":
@@ -1375,6 +1435,11 @@ def serve(out_dir: Path, port: int, open_browser: bool) -> int:
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(end - start + 1 if size else 0))
             self.send_header("Accept-Ranges", "bytes")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            if kind.startswith("text/html"):
+                # A page that sits in the run folder is not the board. It may run its own
+                # script, but as a stranger: it cannot call the board's write endpoints.
+                self.send_header("Content-Security-Policy", "sandbox allow-scripts allow-popups allow-modals")
             if ranged and size:
                 self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
             self.send_header("Cache-Control", "no-store")
@@ -1397,7 +1462,7 @@ def serve(out_dir: Path, port: int, open_browser: bool) -> int:
             import media as media_tool
 
             name = (parse_qs(url.query).get("name") or [""])[0]
-            length = int(self.headers.get("Content-Length") or 0)
+            length = self.body_length()
             dest = media_tool.inbox_path(root, name)
             if dest is None:
                 self.send(415, b'{"error":"use a photo (PNG, JPEG, WebP, HEIC, TIFF) or a clip (MP4, MOV, M4V, WebM)"}', "application/json")
@@ -1429,7 +1494,7 @@ def serve(out_dir: Path, port: int, open_browser: bool) -> int:
                 self.send(400, b'{"error":"export stills, deck, cut or edit"}', "application/json")
                 return
             try:
-                report = export_tool.export(root, [what])
+                report = export_tool.export(root, [what], web_fonts=web_fonts)
             except export_tool.Stop as stop:
                 self.send(409, json.dumps({"error": str(stop)}).encode(), "application/json")
                 return
@@ -1439,7 +1504,7 @@ def serve(out_dir: Path, port: int, open_browser: bool) -> int:
                        "missing": made.get("missing") or [], "with_text": made.get("with_text", made.get("text", True))}
             self.send(200, json.dumps(payload).encode(), "application/json")
 
-        def do_POST(self):
+        def post(self):
             url = urlparse(self.path)
             if url.path == "/__media" and self.local():
                 self.take_media(url)
@@ -1448,7 +1513,7 @@ def serve(out_dir: Path, port: int, open_browser: bool) -> int:
                 self.make_export((parse_qs(url.query).get("what") or [""])[0])
                 return
             if url.path == "/__overlay" and self.local():
-                length = int(self.headers.get("Content-Length") or 0)
+                length = max(self.body_length(), 0)
                 try:
                     body = json.loads(self.rfile.read(min(length, 4096)) or b"{}")
                 except ValueError:
@@ -1460,7 +1525,10 @@ def serve(out_dir: Path, port: int, open_browser: bool) -> int:
                 self.send(403, b'{"error":"refused"}', "application/json")
                 return
             shot_id = (parse_qs(url.query).get("shot") or [""])[0]
-            length = int(self.headers.get("Content-Length") or 0)
+            length = self.body_length()
+            if length < 0:
+                self.send(400, b'{"error":"bad request"}', "application/json")
+                return
             if length > MAX_FRAME_BYTES:
                 self.send(413, b'{"error":"image is over 40 MB"}', "application/json")
                 return
@@ -1469,13 +1537,16 @@ def serve(out_dir: Path, port: int, open_browser: bool) -> int:
             )
             self.send(status, json.dumps(payload).encode(), "application/json")
 
-    server = None
     for candidate in range(port, port + 20):
         try:
-            server = ThreadingHTTPServer(("127.0.0.1", candidate), Handler)
-            break
+            return ThreadingHTTPServer(("127.0.0.1", candidate), Handler)
         except OSError:
             continue
+    return None
+
+
+def serve(out_dir: Path, port: int, open_browser: bool, web_fonts: bool = True) -> int:
+    server = make_server(out_dir, port, web_fonts)
     if server is None:
         print(f"ERROR: no free port between {port} and {port + 19}")
         return 1
@@ -1531,6 +1602,81 @@ def sketch_draws(specs: list) -> bool | None:
         return False
     out = json.loads(run.stdout or "[]")
     return len(out) == len(specs) and all(x.startswith("<svg") and "<path" in x for x in out)
+
+
+def served_checks(run_dir: Path, links_fonts: bool) -> list[tuple[str, bool]]:
+    """Start the live board on a spare port and ask it what it must refuse."""
+    import http.client
+    import threading
+
+    (run_dir / ".env").write_text("FAL_KEY=not-a-key\n")
+    (run_dir / "page.html").write_text("<p>a page that came with the folder</p>")
+    server = make_server(run_dir, 47310, web_fonts=False)
+    if server is None:
+        return [("the live board starts for its own test", False)]
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def ask(method: str, path: str, headers: dict | None = None, body: bytes | None = None, raw_length: str | None = None):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        try:
+            conn.putrequest(method, path, skip_host=True)
+            sent = {"Host": f"127.0.0.1:{port}", **(headers or {})}
+            if raw_length is not None:
+                sent["Content-Length"] = raw_length
+            elif body is not None:
+                sent["Content-Length"] = str(len(body))
+            for key, value in sent.items():
+                conn.putheader(key, value)
+            conn.endheaders(body if raw_length is None else None)
+            reply = conn.getresponse()
+            return reply.status, dict(reply.getheaders()), reply.read()
+        finally:
+            conn.close()
+
+    try:
+        home = ask("GET", "/")
+        rebound = ask("GET", "/", {"Host": f"evil.test:{port}"})
+        rebound_file = ask("GET", "/shots.json", {"Host": f"evil.test:{port}"})
+        rebound_write = ask("POST", "/__export?what=stills", {"Host": f"evil.test:{port}", "Origin": f"http://evil.test:{port}"}, b"")
+        cross_write = ask("POST", "/__export?what=nothing", {"Origin": "https://evil.test"}, b"")
+        own_write = ask("POST", "/__export?what=nothing", {"Origin": f"http://127.0.0.1:{port}"}, b"")
+        by_name = ask("GET", "/__stamp", {"Host": f"localhost:{port}"})
+        hidden = ask("GET", "/.env")
+        climbed = ask("GET", "/%2e%2e/%2e%2e/etc/hosts")
+        nul = ask("GET", "/a%00b")
+        bad_length = ask("POST", "/__frame?shot=shot_01", {"Content-Type": "image/png"}, raw_length="many")
+        below_zero = ask("POST", "/__frame?shot=shot_01", {"Content-Type": "image/png"}, raw_length="-1")
+        page = ask("GET", "/page.html")
+        plan_file = run_dir / "shots.json"
+        kept_plan = plan_file.read_text()
+        plan_file.write_text("{ not json")
+        import contextlib
+        import io
+        with contextlib.redirect_stderr(io.StringIO()):
+            broken = ask("GET", "/")
+        plan_file.write_text(kept_plan)
+        still_up = ask("GET", "/__stamp")
+    finally:
+        server.shutdown()
+        server.server_close()
+        (run_dir / ".env").unlink(missing_ok=True)
+        (run_dir / "page.html").unlink(missing_ok=True)
+    return [
+        ("the live board answers at its own address", home[0] == 200 and by_name[0] == 200),
+        ("the live board links no web fonts when told not to, on a run whose board otherwise does",
+         links_fonts and b"fonts.googleapis.com" not in home[2]),
+        ("a request under another host name is refused, to read or to write",
+         rebound[0] == 403 and rebound_file[0] == 403 and rebound_write[0] == 403),
+        ("a write from another site is refused, and one from the board's own page is heard",
+         cross_write[0] == 403 and own_write[0] == 400 and b"export stills" in own_write[2]),
+        ("the live board serves no hidden file and nothing above the folder", hidden[0] == 404 and climbed[0] == 404),
+        ("a malformed path or length gets a plain refusal, and the board stays up",
+         nul[0] == 400 and bad_length[0] == 400 and below_zero[0] == 400 and still_up[0] == 200
+         and broken[0] == 500 and b"could not be built" in broken[2]),
+        ("a page that sits in the folder is served as a stranger to the board",
+         page[0] == 200 and "sandbox" in page[1].get("Content-Security-Policy", "") and page[1].get("X-Content-Type-Options") == "nosniff"),
+    ]
 
 
 def selftest() -> int:
@@ -1664,6 +1810,36 @@ def selftest() -> int:
     (long_dir / "locks" / "lock_mara.png").unlink()
     (long_dir / "shots.json").write_text(json.dumps(outside_doc))
     long_outside, _ = build(long_dir, rendered_at=pinned)
+    # a plan that points its brand lock at a file outside the run folder
+    (own_tmp / "private.md").write_text("**Brand:** not yours\nSECRET-TEXT\n")
+    stray_doc = dict(outside_doc, brand_lock_ref="../../private.md")
+    (long_dir / "shots.json").write_text(json.dumps(stray_doc))
+    stray, stray_warn = build(long_dir, rendered_at=pinned)
+    stray_html = render(stray)
+    (long_dir / "shots.json").write_text(json.dumps(outside_doc))
+    # the live board, asked the way a browser, another site and a broken client would ask
+    served_dir = own_tmp / "served"
+    shutil.copytree(worked, served_dir)
+    served = served_checks(served_dir, links_fonts="fonts.googleapis.com" in html_a)
+    # an overlay whose id is a path is not an overlay
+    odd_ov = json.loads((served_dir / "text-overlays.json").read_text())
+    odd_ov["overlays"].append(dict(odd_ov["overlays"][0], id="../../x"))
+    (served_dir / "text-overlays.json").write_text(json.dumps(odd_ov))
+    odd_plan = json.loads((served_dir / "shots.json").read_text())
+    odd_plan["shots"][0]["on_screen_text"] = ["../../x"]
+    (served_dir / "shots.json").write_text(json.dumps(odd_plan))
+    odd_board, odd_warn = build(served_dir, rendered_at=pinned)
+    # a frame that is a link out of the folder is shown, never embedded
+    (own_tmp / "outside-frame.png").write_bytes(b"\x89PNG-OUTSIDE-BYTES")
+    link_frame = served_dir / "frames" / "round-1" / "shot_01.png"
+    link_ok = True
+    try:
+        link_frame.unlink()
+        link_frame.symlink_to(own_tmp / "outside-frame.png")
+        link_html = render(build(served_dir, inline_images=True, rendered_at=pinned)[0])
+        link_ok = base64.b64encode(b"\x89PNG-OUTSIDE-BYTES").decode() not in link_html
+    except OSError:
+        pass  # no links on this system
     # a check that recorded what the frame was held against
     (long_dir / "critiques" / "round-1").mkdir(parents=True)
     (long_dir / "critiques" / "round-1" / "shot_013.critique.json").write_text(json.dumps({
@@ -1740,6 +1916,12 @@ def selftest() -> int:
         ("with the locks pictured, the scene masters come next", long_locked["next"]["title"] == "Make the scene masters" and "shot_013" in long_locked["next"]["body"]),
         ("with the masters made, the rest of the shots come next", long_mastered["next"]["title"] == "Make the rest of the shots"),
         ("with every generated shot made, the check takes over", long_made["next"]["title"] == "Check the frames"),
+        ("a brand lock outside the run folder is never read, and the board says so",
+         stray["brand"]["found"] is False and "SECRET-TEXT" not in stray_html and any("outside this folder" in w for w in stray_warn)),
+        *served,
+        ("an overlay whose id is a path is dropped, and the board says the shot's overlay is missing",
+         all(o["id"] != "../../x" for sh in odd_board["shots"] for o in sh["overlays"]) and any("../../x" in w for w in odd_warn)),
+        ("a frame that is a link out of the run folder is never embedded in a portable board", link_ok),
         ("a lock picture outside the run folder is never read", next(k for k in long_outside["locks"] if k["id"] == "lock_mara")["picture"] is None),
         ("a shot carries its camera position, lens, locks and line",
          long_by["shot_007"]["setup"] == "single" and long_by["shot_007"]["lens_mm"] == 85 and long_by["shot_007"]["speech"]["on_camera"] is True),
@@ -1799,7 +1981,7 @@ def main() -> int:
             # Nothing here yet: a live board to drop photos and clips on.
             out_dir.mkdir(parents=True, exist_ok=True)
             print(f"  no plan in {out_dir} yet. Drop your photos and clips on the page.")
-            return serve(out_dir, args.port, args.open)
+            return serve(out_dir, args.port, args.open, not args.no_web_fonts)
         if not has_media:
             print(f"ERROR: shots.json not found in {out_dir}. To start from your own "
                   f"photos and clips: sk board {out_dir} --serve --open")
@@ -1820,7 +2002,7 @@ def main() -> int:
     summary = ", ".join(f"{n} {k}" for k, n in counts.items()) or f"{len(data['media']['items'])} of your own files, no plan yet"
     print(f"  {summary}. Next: {data['next']['title']}.")
     if args.serve:
-        return serve(out_dir, args.port, args.open)
+        return serve(out_dir, args.port, args.open, not args.no_web_fonts)
     if args.open:
         webbrowser.open(out_path.resolve().as_uri())
     return 0

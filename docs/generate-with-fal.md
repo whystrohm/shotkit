@@ -128,6 +128,7 @@ and the length.
 | `--replace` | make a shot again when it already has a frame that has not been reviewed |
 | `--sound` | ask a video model that offers sound to add it, without changing `shots.json` |
 | `--workers 3` | how many requests run at once |
+| `--max-jobs 20` | the most requests one run may send. A plan over it sends nothing and says how many it would have sent |
 | `--yes` | send the requests |
 
 ## What it will not do
@@ -136,9 +137,19 @@ and the length.
 - **Replace a frame the critic has reviewed.** The critique records that file's hash. A
   shot that came back REVISE gets a new frame in the next round, after the prompts are
   revised.
+- **Send more than you meant.** With `--yes`, a run stops before it sends anything when
+  the plan holds more than `--max-jobs` requests, 20 unless you raise it.
 - **Lose track of a request.** Each one is written to `output/generations.jsonl` with
   its fal request id the moment it is submitted, and again with the saved file's hash.
-  If a run is cut off, the request ids are there to look up on fal.
+- **Send a shot twice because a run was cut off.** If the connection drops, a result
+  will not download or the key is refused, run the same command again. It asks fal for
+  the request it already sent and saves that. It sends the shot again only when fal says
+  the request failed or no longer knows it, or after three runs could not bring it back.
+  One case is not covered: if the reply to the submit itself is lost, there is no id to
+  ask for.
+- **Send your key anywhere but fal's queue.** A status address in a reply is used only
+  when it is on the queue's own host, a request that carries the key follows no
+  redirect, and a result is fetched over https.
 
 ## What you get, and what you do not
 
