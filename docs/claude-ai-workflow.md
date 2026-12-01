@@ -13,8 +13,11 @@ To install all seven shotkit skills:
 
    ```bash
    cd shotkit/skills
-   for s in *; do (cd "$s" && zip -r "../../$s.skill" .); done
+   for s in *; do (cd "$s" && zip -r "../../$s.skill" . -x "examples/*/frames/*" "examples/*/locks/*"); done
    ```
+
+   The `-x` part leaves out the pictures of the long-form example, which are about 4 MB
+   and are only needed to open that example on the board.
 
 3. In Claude.ai, open Settings, navigate to Skills, click Install
 4. Upload each `.skill` file (seven total)
@@ -44,6 +47,18 @@ Claude.ai sessions are stateful within a conversation but reset between conversa
 **Output files must be downloaded before the session ends.** In Claude Code, the pack writes to your local filesystem. In Claude.ai, the pack produces output as message attachments. Click the attachment, save it locally, before closing the conversation. After the conversation closes, the attachment remains accessible through chat history but is no longer easy to bulk-download.
 
 The pattern operators land on: one storyboard per Claude.ai conversation, brand-pack uploaded at conversation start, all four output files downloaded at conversation end, conversation archived for the audit trail.
+
+## A long piece in Claude.ai
+
+`long-form-architect` runs here the same way: the questions, the three stops, then
+`story.md`, `storyboard.md` and `shots.json` at format 1.3 as attachments.
+`storyboard.md` holds the plan as a table per scene, and that is the page to read.
+
+The board is not available here. Scenes, lock pictures, the drawings switch and the
+"Held against" list are drawn by `tools/board.py`, which needs the tools on a computer.
+To see a long plan on the board, save the files into a folder and run
+`sk board <folder> --open` from an install or a clone. The validators do not run here
+either, so a plan made in Claude.ai is checked the first time it meets the tools.
 
 ## Differences from Claude Code
 
