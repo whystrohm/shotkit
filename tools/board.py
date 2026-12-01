@@ -986,9 +986,14 @@ def build(out_dir: Path, inline_images: bool = False, rendered_at: str | None = 
         made_after_quote(shot)
         shot["status"] = shot_status(shot)
         # No frame and no clip yet: the page draws a storyboard sketch from the plan.
-        shot["sketch"] = None if shot["frames"] or shot["clips"] else sketch_spec(
+        drawn = sketch_spec(
             raw, project.get("aspect") or "16:9", [o["position"] for o in overlays],
             order[at - 1] if at else None, order[at + 1] if at + 1 < len(order) else None)
+        shot["sketch"] = None if shot["frames"] or shot["clips"] else drawn
+        # A long piece keeps the drawing after the picture arrives, so the board can show
+        # the plan and the frame it became, one over the other.
+        if raw.get("scene") and (shot["frames"] or shot["clips"]):
+            shot["drawing"] = drawn
         shots.append(shot)
 
     rounds = max(
@@ -1607,6 +1612,10 @@ def selftest() -> int:
         ("a shot carries its camera position, lens, locks and line",
          long_by["shot_007"]["setup"] == "single" and long_by["shot_007"]["lens_mm"] == 85 and long_by["shot_007"]["speech"]["on_camera"] is True),
         ("the long board parses", script_parses(long_html) is not False),
+        ("a long shot keeps its drawing once it has a frame, to show the plan beside the picture",
+         next(s for s in long_made["shots"] if s["id"] == "shot_013").get("drawing") is not None
+         and next(s for s in long_made["shots"] if s["id"] == "shot_013")["sketch"] is None
+         and "drawing" not in next(s for s in long_made["shots"] if s["id"] == "shot_003")),
         ("a shot with no frame gets a sketch, drawn from its plan",
          all(s["sketch"] and s["sketch"]["label"] == "Sketch" and s["sketch"]["framing"] == s["framing"] for s in bare_data["shots"])),
         ("a shot with a frame gets no sketch", all(s["sketch"] is None for s in data["shots"]) and opt_by["shot_01"]["sketch"] is None),

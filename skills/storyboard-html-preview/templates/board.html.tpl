@@ -243,6 +243,14 @@ body[data-safe="on"] .safe, body[data-safe-peek] .frame[data-moving] .safe { dis
 .field[data-pos="center"] { background: radial-gradient(75% 34% at 50% 50%, rgba(var(--f), .42), transparent 100%); }
 .field[data-pos="left-third"] { background: linear-gradient(90deg, rgba(var(--f), .5), rgba(var(--f), .2) 34%, transparent 58%); }
 .field[data-pos="right-third"] { background: linear-gradient(270deg, rgba(var(--f), .5), rgba(var(--f), .2) 34%, transparent 58%); }
+.frame > .draw { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .35s; }
+body[data-draw="on"] .frame > .draw { opacity: 1; }
+body[data-draw="on"] .frame > .draw ~ .field, body[data-draw="on"] .frame > .draw ~ .ovg { opacity: 0; }
+.scenebar { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px var(--gut) 0; }
+.scenebar a { display: inline-flex; align-items: baseline; gap: 7px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--p1); color: var(--ink); text-decoration: none; font-size: 12.5px; line-height: 1; }
+.scenebar a:hover { border-color: var(--line2); }
+.scenebar a b { color: var(--acc); font: 600 10.5px/1 var(--mono); letter-spacing: .08em; }
+.scenebar a small { color: var(--dim); font: 400 11px/1 var(--mono); }
 body[data-text="off"] .field { opacity: 0; }
 body[data-text="off"] .ovg { opacity: 0; }
 .tag { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 21px; padding: 0 8px; border-radius: 5px; background: var(--p2); font: 600 11px/1 var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
@@ -587,6 +595,7 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     var box = el("div", { class: "frame", "data-tall": ratio < 0.8 ? true : null });
     var clip = !f && s.clips && s.clips.length ? s.clips[s.clips.length - 1] : null;
     if (f) box.appendChild(el("img", { src: f.src, alt: s.id + ", " + s.beat + ", round " + f.round, loading: opts.eager ? "eager" : "lazy", decoding: "async" }));
+    if (f && s.drawing && typeof ShotSketch !== "undefined") { var dr = sketchNode(s.drawing); dr.classList.add("draw"); box.appendChild(dr); }
     else if (s.sketch && typeof ShotSketch !== "undefined") { box.setAttribute("data-empty", ""); box.appendChild(sketchNode(s.sketch)); }
     else { box.setAttribute("data-empty", ""); box.appendChild(el("div", { class: "ph" }, el("b", { text: s.n }), el("span", { text: [s.framing, s.angle, s.motion].filter(Boolean).join(" · ") }))); }
     // A clip with no still of its own shows its first picture.
@@ -948,7 +957,11 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
       var on = textSw.getAttribute("aria-pressed") !== "true"; textSw.setAttribute("aria-pressed", String(on)); document.body.setAttribute("data-text", on ? "on" : "off"); } }, el("i"), "Text on frames");
     var safeSw = el("button", { class: "sw", type: "button", "aria-pressed": "false", title: ratio < 0.8 ? "The parts of a vertical video an app covers with its own buttons" : "The margin a title should stay inside", onclick: function () {
       var on = safeSw.getAttribute("aria-pressed") !== "true"; safeSw.setAttribute("aria-pressed", String(on)); document.body.setAttribute("data-safe", on ? "on" : "off"); } }, el("i"), "Safe zones");
-    app.appendChild(el("div", { class: "tools" }, el("h2", { text: "Shots" }), chips, el("div", { class: "sws" }, safeSw, textSw)));
+    var drawSw = D.shots.some(function (s) { return s.drawing; }) ? el("button", { class: "sw", type: "button", "aria-pressed": "false", title: "Show each shot as the drawing it was planned as", onclick: function () {
+      var on = drawSw.getAttribute("aria-pressed") !== "true"; drawSw.setAttribute("aria-pressed", String(on)); document.body.setAttribute("data-draw", on ? "on" : "off"); } }, el("i"), "Drawings") : null;
+    app.appendChild(el("div", { class: "tools" }, el("h2", { text: "Shots" }), chips, el("div", { class: "sws" }, drawSw, safeSw, textSw)));
+    if ((D.scenes || []).length > 1) app.appendChild(el("nav", { class: "scenebar", "aria-label": "Scenes" }, D.scenes.map(function (sc) {
+      return el("a", { href: "#" + sc.id }, el("b", { text: String(+sc.n || sc.n) }), sc.title, el("small", { text: sc.shots.length + " · " + fmt(sc.seconds) + "s" })); })));
 
     var sheet = el("section", { class: "sheet", id: "sheet", style: "--min:" + (ratio < 0.8 ? 190 : ratio < 1.2 ? 230 : 300) + "px" });
     var sceneOf = {}; (D.scenes || []).forEach(function (sc) { sceneOf[sc.id] = sc; });

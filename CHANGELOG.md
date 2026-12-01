@@ -26,6 +26,9 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
   with each lock's sentence and picture (`locks/<lock id>.png`). A next step that goes
   lock pictures, scene masters, the rest, then the check. A shot to film has its own
   status, To film, and no longer asks for a prompt.
+- **Drawings and frames on one board.** A long shot keeps its drawing after its picture
+  arrives. A Drawings switch shows every shot as it was planned, and switches back to
+  what it became. A scene bar jumps to any scene.
 - **A long piece on the start page.** An empty live board now offers three ways to
   begin: your own footage, a brief, or a trailer, film or scene.
 - **Example:** `skills/long-form-architect/examples/the-orchard-three-scenes`, an
