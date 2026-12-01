@@ -609,6 +609,12 @@ def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | N
             skipped.append((shot_id, "uses your own media"))
             continue
         refs: list[Path] = []
+        needs = ref_key(schema)
+        if not video and not entry.get("refs") and needs and needs in schema.get("required", []):
+            # fal refuses it, so it is not sent: a model that edits pictures needs one.
+            skipped.append((shot_id, f"{endpoint} needs reference pictures and the prompt lists none "
+                                     "under '# refs:'. Use a model that makes a picture from words, such as flux-3"))
+            continue
         if entry.get("refs"):
             # The prompt was written to go with pictures. Sent without them it is paid for
             # and wrong, so a shot whose pictures cannot all be sent is not sent at all.
@@ -791,8 +797,8 @@ def execute(out_dir: Path, the_plan: dict, key: str, workers: int, resend: bool 
         handle.close()
     failed = [shot for shot, err in results if err]
     made = len(results) - len(failed)
-    what = "clip" if the_plan["video"] else "frame"
-    print(f"  {made} {what}{'' if made == 1 else 's'} saved" + (f", {len(failed)} failed" if failed else "") + ".")
+    what = {"clips": "clip", "sketches": "sketch", "frames": "frame"}[the_plan["kind"]]
+    print(f"  {made} {what}{'' if made == 1 else ('es' if what == 'sketch' else 's')} saved" + (f", {len(failed)} failed" if failed else "") + ".")
     return 1 if failed else 0
 
 
@@ -846,6 +852,7 @@ def selftest() -> int:
             if "/openapi/" in self.path:
                 video = "video" in self.path
                 props = {"prompt": {"type": "string"}}
+                required = ["prompt"]
                 if video:
                     props.update({"start_image_url": {"type": "string"}, "tail_image_url": {"type": "string"},
                                   "duration": {"type": "string", "enum": ["3", "5", "10"]},
@@ -856,8 +863,9 @@ def selftest() -> int:
                                   "output_format": {"enum": ["jpeg", "png"]}})
                     if "edit" in self.path:
                         props["image_urls"] = {"type": "array", "maxItems": 2}
+                        required = ["prompt", "image_urls"]
                         props["resolution"] = {"type": "string", "enum": ["1k", "2k"]}
-                self.reply({"components": {"schemas": {"XInput": {"properties": props, "required": ["prompt"]}}}})
+                self.reply({"components": {"schemas": {"XInput": {"properties": props, "required": required}}}})
             elif self.path == "/moved":
                 self.send_response(302)
                 self.send_header("Location", base + "/landed")
@@ -992,6 +1000,13 @@ def selftest() -> int:
                            bool(refused("locks/lock_founder.png, ../outside.png"))))
             checks.append(("more pictures than the model takes holds the shot back",
                            "at most 2" in (refused("locks/lock_founder.png, locks/lock_founder.png, locks/lock_founder.png") or "")))
+
+            # a model that edits pictures, sent a prompt with none: held back, not refused by fal
+            words_only = Path(tmp) / "words-only"
+            shutil.copytree(run, words_only)
+            held_back = plan(words_only, "test/edit", "flux", {"shot_01"}, replace=False)
+            checks.append(("a prompt with no pictures is not sent to a model that needs them",
+                           not held_back["jobs"] and any("needs reference pictures" in why for _, why in held_back["skipped"])))
 
             # sketches: their own prompts, their own folder, their own reviews
             sk = Path(tmp) / "sketching"
