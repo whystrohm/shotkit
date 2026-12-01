@@ -363,6 +363,67 @@ def frame_entry(out_dir: Path, path: Path, round_no: int, inline: bool) -> dict:
     return {"round": round_no, "path": rel, "src": src, "bytes": path.stat().st_size}
 
 
+def read_locks(out_dir: Path, shots_doc: dict, shots: list[dict], inline: bool) -> list[dict]:
+    """
+    The locks of a long piece, each with its approved picture when there is one.
+
+    A lock's picture is the file its `image` names, or locks/<id>.<ext>. shots.json is
+    written once, so a picture made later is found by its name, not by an edit to the plan.
+    """
+    root = out_dir.resolve()
+    locks: list[dict] = []
+    for raw in shots_doc.get("locks") or []:
+        if not isinstance(raw, dict) or not isinstance(raw.get("id"), str):
+            continue
+        lid = raw["id"]
+        candidates = [out_dir / raw["image"]] if isinstance(raw.get("image"), str) else []
+        candidates += [out_dir / "locks" / f"{lid}.{ext}" for ext in IMAGE_EXTS]
+        picture = None
+        for path in candidates:
+            # never read a picture from outside the run folder, whatever the plan says
+            if path.is_file() and root in path.resolve().parents:
+                picture = frame_entry(out_dir, path, 0, inline)
+                break
+        locks.append({
+            "id": lid,
+            "kind": raw.get("kind"),
+            "name": raw.get("name") or lid,
+            "sentence": raw.get("sentence"),
+            "states": [{"from_scene": s.get("from_scene"), "state": s.get("state")}
+                       for s in raw.get("states") or [] if isinstance(s, dict)],
+            "picture": picture,
+            "shots": [s["id"] for s in shots if lid in (s.get("locks") or [])],
+        })
+    return locks
+
+
+def read_scenes(shots_doc: dict, shots: list[dict], lock_names: dict[str, str]) -> list[dict]:
+    """The scenes of a long piece: where, when, in what light, who, and which shots."""
+    scenes: list[dict] = []
+    for raw in shots_doc.get("scenes") or []:
+        if not isinstance(raw, dict) or not isinstance(raw.get("id"), str):
+            continue
+        members = [s for s in shots if s.get("scene") == raw["id"]]
+        seconds = sum(float(s["end"]) - float(s["start"]) for s in members
+                      if isinstance(s.get("start"), (int, float)) and isinstance(s.get("end"), (int, float)))
+        scenes.append({
+            "id": raw["id"],
+            "n": raw["id"].replace("scene_", ""),
+            "title": raw.get("title") or raw["id"],
+            "section": raw.get("section"),
+            "hour": raw.get("hour"),
+            "light": raw.get("light"),
+            "weather": raw.get("weather"),
+            "purpose": raw.get("purpose"),
+            "place": lock_names.get(raw.get("place")),
+            "who": [{"name": lock_names.get(w.get("lock"), w.get("lock")), "side": w.get("side")}
+                    for w in raw.get("who") or [] if isinstance(w, dict)],
+            "shots": [s["id"] for s in members],
+            "seconds": round(seconds, 2),
+        })
+    return scenes
+
+
 def read_brand(path: Path) -> dict:
     """Palette rows, fonts and the snapshot header from a brand lock."""
     if not path.exists():
@@ -496,10 +557,13 @@ def shot_status(shot: dict) -> str:
     accept   its newest frame is ACCEPT
     missing  an optional shot the user's media does not have, to shoot
     optional an optional generated shot, such as a bridge, that has not been made
+    shoot    a shot the plan says is filmed, with no picture yet. It needs no prompt.
     """
     frames, critiques = shot["frames"], shot["critiques"]
     if shot.get("optional") and not frames and not shot.get("clips"):
         return "missing" if (shot.get("source") or {}).get("type") == "missing" else "optional"
+    if (shot.get("source") or {}).get("type") == "missing" and not frames and not shot.get("clips"):
+        return "shoot"
     if not frames:
         if shot.get("clips"):
             return "check"  # a bridge is a clip with no still of its own
@@ -518,7 +582,66 @@ def count(n: int, word: str = "shot") -> str:
     return f"{n} {word}" if n == 1 else f"{n} {word}s"
 
 
-def next_step(shots: list[dict], generators: list[str], rounds: int, media: list[dict] | None = None) -> dict:
+def long_next_step(shots: list[dict], film: list[dict], locks: list[dict]) -> dict | None:
+    """
+    The next step for a piece planned in scenes, while pictures are still to be made.
+
+    The order holds a long piece together: a picture for each lock, then each scene's
+    master from those, then the rest as edits of the master. Returns None once every
+    shot to generate has a frame, and the usual check and revise steps take over.
+    """
+    also = []
+    if film:
+        also.append({
+            "label": f"{count(len(film))} to film. To see each one as a picture before the "
+                     "shoot, turn its sketch into a frame.",
+            "say": "Turn the sketches of the shots to film into frames, from the lock pictures, "
+                   "then update the board.",
+        })
+    waiting = [s for s in shots if not s["frames"] and not s.get("clips")
+               and (s.get("source") or {}).get("type") not in ("own", "design")]
+    if not shots and film:
+        return {
+            "title": "Ready to shoot",
+            "body": f"All {count(len(film))} are to film. Export gives the shot list in shooting "
+                    "order. Drop each take on its shot on a live board when it is filmed.",
+            "say": None, "also": also,
+        }
+    if not waiting:
+        return None
+    open_locks = [k for k in locks if k.get("kind") != "look" and not k.get("picture")]
+    if open_locks:
+        names = ", ".join(k["name"] for k in open_locks[:8]) + (" and more" if len(open_locks) > 8 else "")
+        return {
+            "title": "Make the lock pictures",
+            "body": f"{count(len(open_locks), 'lock')} with no picture yet: {names}. Each person, "
+                    "place and prop gets one approved picture before any shot is made. It is what "
+                    "keeps a face the same from the first shot to the last. Settle the look first, "
+                    "on three test stills.",
+            "say": "Make the lock pictures for output/, the look first, and show me before any shot.",
+            "also": also,
+        }
+    masters = [s for s in waiting if s.get("setup") in ("master", "establishing")]
+    if masters:
+        return {
+            "title": "Make the scene masters",
+            "body": f"{count(len(masters), 'master')} to make: {', '.join(s['id'] for s in masters[:12])}. "
+                    "A master shows everyone in the scene, in its place and its light. It is made "
+                    "from the lock pictures, and the rest of the scene is made from it.",
+            "say": "Make the scene masters for output/ from the lock pictures, then update the board.",
+            "also": also,
+        }
+    return {
+        "title": "Make the rest of the shots",
+        "body": f"{count(len(waiting))} to make. A shot that names a master is made as an edit of "
+                "it, so the place, the light and the clothes match. Only the camera moves.",
+        "say": "Make the remaining shots for output/ as edits of each scene's master, then update the board.",
+        "also": also,
+    }
+
+
+def next_step(shots: list[dict], generators: list[str], rounds: int, media: list[dict] | None = None,
+              long: dict | None = None) -> dict:
     """What to do next, and the line to type in Claude to do it."""
     media = media or []
     if not shots:
@@ -549,15 +672,23 @@ def next_step(shots: list[dict], generators: list[str], rounds: int, media: list
                  "say": "/shotkit plan a three-minute film from the media in output/, 16:9"},
             ],
         }
+    film = [s for s in shots if s["status"] == "shoot"]
     extra = [s for s in shots if s["status"] in ("missing", "optional")]
-    shots = [s for s in shots if s["status"] not in ("missing", "optional")]
+    shots = [s for s in shots if s["status"] not in ("missing", "optional", "shoot")]
+    if long is not None:
+        step = long_next_step(shots, film, long.get("locks") or [])
+        if step:
+            return step
     if not shots:
+        if film:
+            return {"title": "Ready to shoot", "body": f"All {count(len(film))} in this plan are to film.", "say": None}
         return {"title": "Add your photos and clips", "body": "Every shot in this plan is optional.", "say": None}
     aside = ""
-    if extra:
+    if extra or film:
         miss = [s["id"] for s in extra if s["status"] == "missing"]
         opt = [s["id"] for s in extra if s["status"] == "optional"]
         aside = (" " + " ".join(x for x in (
+            f"{count(len(film))} to film." if film else "",
             f"{count(len(miss), 'missing picture')} to shoot ({', '.join(miss)})." if miss else "",
             f"{count(len(opt), 'optional generated shot')}, not run ({', '.join(opt)})." if opt else "") if x))
     gaps = [s["id"] for s in shots if (s.get("source") or {}).get("type") == "generate" and not s["frames"]]
@@ -840,6 +971,18 @@ def build(out_dir: Path, inline_images: bool = False, rendered_at: str | None = 
             "flags": read_flags(raw.get("flags")),
             "optional": raw.get("optional") is True,
         }
+        # Long form: the scene, the camera position, the lens, the locks and the line.
+        for key in ("scene", "setup", "derives_from"):
+            if isinstance(raw.get(key), str):
+                shot[key] = raw[key]
+        if isinstance(raw.get("lens_mm"), (int, float)) and not isinstance(raw.get("lens_mm"), bool):
+            shot["lens_mm"] = raw["lens_mm"]
+        if isinstance(raw.get("locks"), list):
+            shot["locks"] = [x for x in raw["locks"] if isinstance(x, str)]
+        speech = raw.get("speech")
+        if isinstance(speech, dict) and isinstance(speech.get("line"), str):
+            shot["speech"] = {"speaker": str(speech.get("speaker") or ""), "line": speech["line"],
+                              "on_camera": speech.get("on_camera") is True}
         made_after_quote(shot)
         shot["status"] = shot_status(shot)
         # No frame and no clip yet: the page draws a storyboard sketch from the plan.
@@ -866,6 +1009,9 @@ def build(out_dir: Path, inline_images: bool = False, rendered_at: str | None = 
             "duration_s": project.get("duration_s"),
             "aspect": project.get("aspect") or "16:9",
             "framework": project.get("framework"),
+            "form": project.get("form"),
+            "kind": project.get("kind"),
+            "lenses_mm": project.get("lenses_mm"),
         },
         "run": {
             "id": run_doc.get("run_id") or "not recorded",
@@ -896,7 +1042,11 @@ def build(out_dir: Path, inline_images: bool = False, rendered_at: str | None = 
         "warnings": warnings,
         "font_links": font_links(overlay_families) if web_fonts else [],
     }
-    data["next"] = next_step(shots, [g["id"] for g in generators], rounds, media["items"])
+    locks = read_locks(out_dir, shots_doc, shots, inline_images)
+    data["locks"] = locks
+    data["scenes"] = read_scenes(shots_doc, shots, {k["id"]: k["name"] for k in locks})
+    long = {"locks": locks} if project.get("form") == "long" or data["scenes"] else None
+    data["next"] = next_step(shots, [g["id"] for g in generators], rounds, media["items"], long)
     data["markdown"] = storyboard_markdown(data)
     return (data, warnings)
 
@@ -1366,6 +1516,31 @@ def selftest() -> int:
     parses = script_parses(html_a)
     sketches = [s["sketch"] for s in bare_data["shots"]] + [opt_by["shot_02"]["sketch"], opt_by["shot_03"]["sketch"]]
     draws = sketch_draws([k for k in sketches if k])
+    # a long piece, planned in scenes: the bundled example, then pictures added step by step
+    long_src = REPO_ROOT / "skills" / "long-form-architect" / "examples" / "the-orchard-three-scenes"
+    long_dir = own_tmp / "long"
+    shutil.copytree(long_src, long_dir)
+    long_plan, _ = build(long_dir, rendered_at=pinned)
+    long_by = {s["id"]: s for s in long_plan["shots"]}
+    long_html = render(long_plan)
+    (long_dir / "locks").mkdir()
+    for lock in long_plan["locks"]:
+        if lock["kind"] != "look":
+            (long_dir / "locks" / f"{lock['id']}.png").write_bytes(b"\x89PNGx")
+    long_locked, _ = build(long_dir, rendered_at=pinned)
+    (long_dir / "frames" / "round-1").mkdir(parents=True)
+    for shot_id in ("shot_013", "shot_014"):
+        (long_dir / "frames" / "round-1" / f"{shot_id}.png").write_bytes(b"\x89PNGx")
+    long_mastered, _ = build(long_dir, rendered_at=pinned)
+    (long_dir / "frames" / "round-1" / "shot_009.png").write_bytes(b"\x89PNGx")
+    long_made, _ = build(long_dir, rendered_at=pinned)
+    outside_doc = json.loads((long_dir / "shots.json").read_text())
+    outside_doc["locks"][1]["image"] = "../../outside.png"
+    (own_tmp / "outside.png").write_bytes(b"\x89PNGx")
+    (long_dir / "locks" / "lock_mara.png").unlink()
+    (long_dir / "shots.json").write_text(json.dumps(outside_doc))
+    long_outside, _ = build(long_dir, rendered_at=pinned)
+
     checks = [
         ("the board's script parses" + ("" if parses is not None else " (skipped: node is not installed)"), parses is not False),
         ("two renders with a pinned timestamp are identical", html_a == html_b),
@@ -1419,6 +1594,19 @@ def selftest() -> int:
         ("your own media sent back asks for another take, not new prompts", own_revise["next"]["title"] == "Choose another take"),
         ("an empty folder still serves a live board", live_empty["next"]["title"] == "Add your photos and clips"),
         ("and its start page offers a long piece too", any("trailer" in a["say"] for a in live_empty["next"].get("also", []))),
+        ("a long piece carries its scenes, each with its shots", [len(sc["shots"]) for sc in long_plan["scenes"]] == [2, 10, 2]),
+        ("a shot to film is its own status and needs no prompt", long_by["shot_003"]["status"] == "shoot" and long_by["shot_009"]["status"] == "plan"),
+        ("a long piece starts with the lock pictures, not the prompts", long_plan["next"]["title"] == "Make the lock pictures"),
+        ("and offers to turn the sketches of shots to film into frames", "sketches" in long_plan["next"]["also"][0]["say"]),
+        ("the look is a lock with no picture to make", "The look" not in long_plan["next"]["body"]),
+        ("a lock's picture is found by its name in locks/", all(k["picture"] for k in long_locked["locks"] if k["kind"] != "look")),
+        ("with the locks pictured, the scene masters come next", long_locked["next"]["title"] == "Make the scene masters" and "shot_013" in long_locked["next"]["body"]),
+        ("with the masters made, the rest of the shots come next", long_mastered["next"]["title"] == "Make the rest of the shots"),
+        ("with every generated shot made, the check takes over", long_made["next"]["title"] == "Check the frames"),
+        ("a lock picture outside the run folder is never read", next(k for k in long_outside["locks"] if k["id"] == "lock_mara")["picture"] is None),
+        ("a shot carries its camera position, lens, locks and line",
+         long_by["shot_007"]["setup"] == "single" and long_by["shot_007"]["lens_mm"] == 85 and long_by["shot_007"]["speech"]["on_camera"] is True),
+        ("the long board parses", script_parses(long_html) is not False),
         ("a shot with no frame gets a sketch, drawn from its plan",
          all(s["sketch"] and s["sketch"]["label"] == "Sketch" and s["sketch"]["framing"] == s["framing"] for s in bare_data["shots"])),
         ("a shot with a frame gets no sketch", all(s["sketch"] is None for s in data["shots"]) and opt_by["shot_01"]["sketch"] is None),

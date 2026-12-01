@@ -125,11 +125,25 @@ The skill carries six short reference files. They are plain text and worth readi
 The numbers for trailers come from our own frame-by-frame measurement of seven
 released trailers. The other forms carry no numbers yet.
 
+## The board for a long piece
+
+- Shots are grouped by scene. Each scene shows its hour, its light, who is in it and
+  on which side.
+- Each card shows the camera position and lens, and the spoken line with a mark when
+  the mouth is on camera.
+- A shot to film reads To film. It needs no prompt and is not counted as work for a
+  generator.
+- **Locks** lists every lock with its sentence and its picture. A lock's picture is
+  the file `locks/<lock id>.png` in the run folder.
+- The next step follows the order that holds a long piece together: the lock pictures,
+  then each scene's master, then the rest of the shots, then the check.
+- With shots to film, the board also offers to turn their sketches into frames, so
+  the crew sees each picture before the shoot.
+
 ## Not in this version yet
 
-These are planned and not built. Until they are, a long plan stops at the board.
+These are planned and not built.
 
-- The board does not group shots by scene or show the locks.
 - Several takes of one shot, side by side, with one picked.
 - Switching a shot off, with the running time following.
 - Prompts for lock pictures and scene masters, and motion prompts that leave the look

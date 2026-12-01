@@ -21,6 +21,11 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
   exist, that coverage is made from a master in its own scene, that lenses stay inside
   the piece's set, and that a line on camera fits its shot. It warns about a scene with
   no master and an over-shoulder with no partner.
+- **The board for a long piece.** Shots grouped by scene with the scene's hour, light
+  and people. The camera position, lens and spoken line on each card. A Locks section
+  with each lock's sentence and picture (`locks/<lock id>.png`). A next step that goes
+  lock pictures, scene masters, the rest, then the check. A shot to film has its own
+  status, To film, and no longer asks for a prompt.
 - **A long piece on the start page.** An empty live board now offers three ways to
   begin: your own footage, a brief, or a trailer, film or scene.
 - **Example:** `skills/long-form-architect/examples/the-orchard-three-scenes`, an

@@ -132,6 +132,28 @@ body[data-quiet] .meter i { transition: none; }
 .card--opt { border-style: dashed; }
 .tag--flag { color: #211400; background: var(--revise); border-color: var(--revise); padding: 0 6px; }
 .srcb .why b, .srcb .flag b { color: var(--ink); font-weight: 600; } .srcb .flag b { color: var(--revise); }
+.card__cam { margin: -3px 11px 7px; color: var(--dim); font: 500 10.5px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.card__line { margin: -4px 11px 12px; padding-left: 9px; border-left: 2px solid var(--acc); font-size: 12.5px; line-height: 1.45; }
+.card__line b { display: block; margin-bottom: 2px; color: var(--mut); font: 600 10.5px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.card__line i { display: block; margin-top: 3px; font: 500 10.5px/1.2 var(--mono); font-style: normal; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+.scene { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; align-items: baseline; margin-top: 14px; padding: 14px 2px 4px; border-top: 1px solid var(--line2); }
+.scene:first-child { margin-top: 0; border-top: 0; padding-top: 2px; }
+.scene__n { grid-row: span 3; font: 600 11px/1.2 var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--acc); }
+.scene__t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.scene__t b { font: 620 16px/1.25 var(--sans); letter-spacing: -.01em; }
+.scene__t span { color: var(--dim); font: 400 11.5px/1.3 var(--mono); }
+.scene__d { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--ink); font-size: 12.5px; line-height: 1.45; }
+.scene__d small { margin-right: 6px; color: var(--dim); font: 500 10.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.scene p { color: var(--mut); font-size: 12.5px; line-height: 1.45; }
+.locks { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.lock { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r); background: var(--p1); overflow: hidden; }
+.lock__pic { aspect-ratio: 16 / 9; background: #050607; display: grid; place-items: center; overflow: hidden; }
+.lock__pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lock__pic span { color: var(--dim); font: 500 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.lock__txt { padding: 13px 15px 15px; }
+.lock__txt b { display: block; margin: 8px 0 5px; font: 620 14px/1.25 var(--sans); }
+.lock__txt p { color: var(--mut); font-size: 12.5px; line-height: 1.5; }
+.lock__state { margin-top: 6px; padding-left: 9px; border-left: 2px solid var(--line2); }
 .card__sub { margin: 0 11px 12px; color: var(--mut); font-size: 12.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* Frame */
@@ -451,7 +473,8 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     revise: { label: "Revise",       color: "var(--revise)" },
     accept: { label: "Accepted",     color: "var(--accept)" },
     missing:  { label: "Missing",           color: "var(--miss)" },
-    optional: { label: "Optional, not run", color: "var(--wait)" }
+    optional: { label: "Optional, not run", color: "var(--wait)" },
+    shoot:    { label: "To film",           color: "var(--miss)" }
   };
   var ICON = {
     copy: "M5 5V3.5A1.5 1.5 0 0 1 6.5 2h6A1.5 1.5 0 0 1 14 3.5v6a1.5 1.5 0 0 1-1.5 1.5H11M3.5 5h6A1.5 1.5 0 0 1 11 6.5v6A1.5 1.5 0 0 1 9.5 14h-6A1.5 1.5 0 0 1 2 12.5v-6A1.5 1.5 0 0 1 3.5 5Z",
@@ -666,7 +689,7 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     if (!s.source) return null;
     if (s.source.type === "design") return el("span", { class: "tag tag--r", title: "Drawn in code from the brand lock. No model was used, and the same card draws the same picture.", text: "Designed" });
     if (s.source.type === "own") return el("span", { class: "tag tag--r", title: "Your own media" + (s.source.media ? ", " + s.source.media : ""), text: "Yours" });
-    if (s.source.type === "missing") return el("span", { class: "tag tag--r", title: s.source.why || "Not in your media", text: "Shoot it" });
+    if (s.source.type === "missing") return s.status === "shoot" ? null : el("span", { class: "tag tag--r", title: s.source.why || "Not in your media", text: "Shoot it" });
     var q = s.source.quote;
     if (s.optional && !s.frames.length && !(s.clips && s.clips.length)) return el("span", { class: "tag tag--r", title: s.source.why || "", text: q && q.usd != null ? "Not run · quoted $" + q.usd.toFixed(2) : "Not run" });
     return el("span", { class: "tag tag--r", title: s.source.why || "A gap to fill with a generator", text: s.source.start && s.source.end ? "Bridge" : s.frames.length ? "Made" : "To make" });
@@ -793,10 +816,10 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
   }
 
   // ---------- page ----------
-  var counts = { plan: 0, frame: 0, check: 0, revise: 0, accept: 0, missing: 0, optional: 0 };
+  var counts = { plan: 0, frame: 0, check: 0, revise: 0, accept: 0, missing: 0, optional: 0, shoot: 0 };
   D.shots.forEach(function (s) { counts[s.status]++; });
   // missing and optional shots are listed, never counted as the work of the cut
-  var core = D.shots.filter(function (s) { return s.status !== "missing" && s.status !== "optional"; });
+  var core = D.shots.filter(function (s) { return s.status !== "missing" && s.status !== "optional" && s.status !== "shoot"; });
   var total = core.length || 1;
   var prompted = core.length - counts.plan, framed = core.filter(function (s) { return s.frames.length; }).length;
   var checked = core.filter(function (s) { return s.critiques.length; }).length;
@@ -848,6 +871,21 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     return pop;
   }
 
+  function sceneHead(sc) {
+    var who = (sc.who || []).map(function (w) { return w.name + (w.side ? " " + w.side : ""); }).join(", ");
+    return el("div", { class: "scene", id: sc.id },
+      el("div", { class: "scene__n", text: "Scene " + String(+sc.n || sc.n) }),
+      el("div", { class: "scene__t" }, el("b", { text: sc.title }),
+        el("span", { text: [sc.section, sc.shots.length + (sc.shots.length === 1 ? " shot" : " shots"), fmt(sc.seconds) + "s"].filter(Boolean).join(" · ") })),
+      el("div", { class: "scene__d" },
+        [["Hour", sc.hour], ["Light", sc.light], ["Weather", sc.weather], ["Place", sc.place], ["Who", who]].filter(function (x) { return x[1]; }).map(function (x) { return el("span", null, el("small", { text: x[0] }), x[1]); })),
+      sc.purpose ? el("p", { text: sc.purpose }) : null);
+  }
+  function sceneLine(s) {
+    var sc = (D.scenes || []).filter(function (x) { return x.id === s.scene; })[0];
+    return sc ? "Scene " + String(+sc.n || sc.n) + ", " + sc.title + ": " + [sc.hour, sc.light].filter(Boolean).join(", ") + "." : "";
+  }
+
   function build() {
     var bar = el("header", { class: "bar" },
       el("div", { class: "mark" }, el("i"), "Shotkit", el("span", { text: "board" })),
@@ -875,7 +913,9 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
           D.shots.length ? el("span", null, el("b", { text: D.project.aspect }), " aspect") : null,
           el("span", null, el("b", { text: String(D.shots.length) }), " shots"),
           D.media.items.length ? el("span", null, el("b", { text: String(D.media.items.length) }), " of your own files") : null,
-          D.project.framework ? el("span", null, el("b", { text: D.project.framework }), " framework") : null,
+          (D.scenes || []).length ? el("span", null, el("b", { text: String(D.scenes.length) }), D.scenes.length === 1 ? " scene" : " scenes") : null,
+          D.project.kind ? el("span", null, el("b", { text: D.project.kind }), " form") : D.project.framework ? el("span", null, el("b", { text: D.project.framework }), " framework") : null,
+          (D.project.lenses_mm || []).length ? el("span", null, el("b", { text: D.project.lenses_mm.join(", ") + " mm" }), " lenses") : null,
           D.shots.length ? el("span", null, "run ", el("b", { text: D.run.id })) : null),
         (D.approvals || []).length ? el("div", { class: "facts" }, D.approvals.map(function (a) {
           return el("span", { title: a.note || "" }, el("b", { text: a.holds ? "Approved" : "Approval no longer holds" }),
@@ -911,20 +951,40 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     app.appendChild(el("div", { class: "tools" }, el("h2", { text: "Shots" }), chips, el("div", { class: "sws" }, safeSw, textSw)));
 
     var sheet = el("section", { class: "sheet", id: "sheet", style: "--min:" + (ratio < 0.8 ? 190 : ratio < 1.2 ? 230 : 300) + "px" });
+    var sceneOf = {}; (D.scenes || []).forEach(function (sc) { sceneOf[sc.id] = sc; });
+    var lastScene = null;
     D.shots.forEach(function (s, i) {
-      var card = el("button", { class: "card", type: "button", id: s.id, style: "--i:" + i, "aria-label": "Open " + s.id + ", " + s.beat, onclick: function () { open(s.id); } },
+      if (s.scene && s.scene !== lastScene && sceneOf[s.scene]) { sheet.appendChild(sceneHead(sceneOf[s.scene])); }
+      lastScene = s.scene || lastScene;
+      var card = el("button", { class: "card", type: "button", id: s.id, style: "--i:" + Math.min(i, 24), "aria-label": "Open " + s.id + ", " + s.beat, onclick: function () { open(s.id); } },
         frameNode(s, s.frames[s.frames.length - 1]),
         el("div", { class: "card__state" }, el("span", { class: "tag", style: "--c:" + STATUS[s.status].color }, el("i"), STATUS[s.status].label),
           s.frames.length > 1 ? el("span", { class: "tag tag--r", title: "Round " + s.frames[s.frames.length - 1].round, text: "R" + s.frames[s.frames.length - 1].round }) : null,
           s.clips && s.clips.length ? el("span", { class: "tag tag--r", title: "This shot has a clip", text: "Clip" }) : null,
           srcTag(s), flagTags(s)),
         el("div", { class: "card__meta" }, el("b", { text: s.n }), el("span", { text: s.beat || "" }), el("time", { text: s.end > s.start ? fmt(s.start) + " to " + fmt(s.end) + "s" : "not in the cut" })),
-        s.source && s.source.type === "own" && s.source.why ? el("div", { class: "card__why", text: s.source.why }) : el("div", { class: "card__sub", text: s.subject || "" }));
+        s.setup || s.lens_mm ? el("div", { class: "card__cam", text: [s.setup, s.framing, s.lens_mm ? s.lens_mm + " mm" : null].filter(Boolean).join(" · ") }) : null,
+        s.source && s.source.type === "own" && s.source.why ? el("div", { class: "card__why", text: s.source.why }) : el("div", { class: "card__sub", text: s.subject || "" }),
+        s.speech ? el("div", { class: "card__line", title: s.speech.on_camera ? "Spoken on camera: the mouth has to match" : "Heard over the picture" },
+          el("b", { text: s.speech.speaker }), "\u201c" + s.speech.line + "\u201d", s.speech.on_camera ? el("i", { text: "on camera" }) : null) : null);
       if (s.status === "missing" || s.status === "optional") card.classList.add("card--opt");
       cards[s.id] = card; sheet.appendChild(card);
     });
     app.appendChild(sheet);
     var mine = mediaSection(); if (mine) app.appendChild(mine);
+
+    if ((D.locks || []).length) {
+      var withPic = D.locks.filter(function (k) { return k.picture; }).length, need = D.locks.filter(function (k) { return k.kind !== "look"; }).length;
+      app.appendChild(el("section", { class: "sec", id: "locks" }, el("h2", null, "Locks", el("small", { text: "what must not change · " + withPic + " of " + need + " have a picture" })),
+        el("div", { class: "locks" }, D.locks.map(function (k) {
+          return el("article", { class: "lock" },
+            k.kind === "look" ? null : el("div", { class: "lock__pic" }, k.picture ? el("img", { src: k.picture.src, alt: k.name, loading: "lazy" }) : el("span", { text: "No picture yet" })),
+            el("div", { class: "lock__txt" },
+              el("div", { class: "lab", text: (k.kind || "lock") + (k.shots.length ? " · in " + k.shots.length + (k.shots.length === 1 ? " shot" : " shots") : "") }),
+              el("b", { text: k.name }), el("p", { text: k.sentence || "" }),
+              (k.states || []).map(function (st) { return el("p", { class: "lock__state", text: "From " + ((sceneOf[st.from_scene] || {}).title || st.from_scene) + ": " + st.state }); })));
+        }))));
+    }
 
     var L = D.series_lock;
     app.appendChild(el("section", { class: "sec" }, el("h2", null, "Series lock", el("small", { text: "true for every shot" })),
@@ -1093,8 +1153,11 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     var pd = el("div", { class: "pd" });
     var sb = sourceBlock(s); if (sb) pd.appendChild(el("div", { class: "blk" }, sb));
     pd.appendChild(el("div", { class: "blk" },
-      el("div", { class: "spec" }, [["Framing", s.framing], ["Angle", s.angle], ["Motion", s.motion], ["DOF", s.depth_of_field]].filter(function (x) { return x[1]; }).map(function (x) { return el("span", null, el("small", { text: x[0] }), x[1]); })),
+      el("div", { class: "spec" }, [["Setup", s.setup], ["Framing", s.framing], ["Lens", s.lens_mm ? s.lens_mm + " mm" : null], ["Angle", s.angle], ["Motion", s.motion], ["DOF", s.depth_of_field]].filter(function (x) { return x[1]; }).map(function (x) { return el("span", null, el("small", { text: x[0] }), x[1]); })),
+      s.scene ? el("p", { class: "why", text: sceneLine(s) }) : null,
       el("p", { class: "lead", text: s.subject || "" }),
+      s.speech ? el("p", { class: "quote", text: s.speech.speaker + (s.speech.on_camera ? ", on camera: " : ", heard over the picture: ") + s.speech.line }) : null,
+      (s.locks || []).length ? el("p", { class: "why", text: "Must match: " + s.locks.map(function (id) { var k = (D.locks || []).filter(function (x) { return x.id === id; })[0]; return k ? k.name : id; }).join(", ") + (s.derives_from ? ". Made as an edit of " + s.derives_from + "." : ".") }) : null,
       s.vo ? el("p", { class: "quote", text: s.vo }) : null,
       s.rationale ? el("p", { class: "why", text: "Why this shot: " + s.rationale }) : null));
 
