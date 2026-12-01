@@ -215,7 +215,7 @@ def check_long_form(data: dict) -> tuple[list[str], list[str]]:
         if place is not None:
             if place not in lock_ids:
                 errors.append(f"long form: {scene.get('id')} is set in '{place}', which is not a lock")
-            elif lock_ids[place].get("kind") != "place":
+            elif lock_ids[place].get("kind") not in ("place", "vehicle"):  # a scene can be set on a ship
                 warnings.append(f"long form: {scene.get('id')} is set in '{place}', a lock of kind {lock_ids[place].get('kind')}, not place")
         for person in scene.get("who") or []:
             if person.get("lock") not in lock_ids:
@@ -229,7 +229,9 @@ def check_long_form(data: dict) -> tuple[list[str], list[str]]:
     for shot in shots:
         sid, scene = shot.get("id"), shot.get("scene")
         if scene is None:
-            if long_piece and not shot.get("optional"):
+            # a title card or any other drawn card belongs to no scene
+            is_card = (shot.get("source") or {}).get("type") == "design"
+            if long_piece and not shot.get("optional") and not is_card:
                 errors.append(f"long form: {sid} names no scene; every shot of a long piece belongs to one")
         elif scene not in scene_ids:
             errors.append(f"long form: {sid} is in '{scene}', which is not a scene")
@@ -823,6 +825,14 @@ def selftest() -> int:
          lambda d: d["locks"][0].update(states=[{"from_scene": "scene_07", "state": "coat torn"}])),
         ("a long piece with no scenes", lambda d: (d.pop("scenes"), [s.pop("scene") for s in d["shots"]])),
     ]
+    card = long_plan()
+    card["shots"][3].pop("scene")
+    card["shots"][3]["source"] = {"type": "design", "card": "mark"}
+    if not check_long_form(card)[0]:
+        print("  ok    selftest: a drawn card needs no scene")
+    else:
+        print("  FAIL  selftest: a drawn card should need no scene")
+        ok = False
     for label, change in long_cases:
         if broken(change):
             print(f"  ok    selftest: catches {label}")

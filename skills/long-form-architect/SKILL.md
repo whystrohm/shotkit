@@ -162,7 +162,8 @@ Rules for the list:
    shot it plays over, and set `speech.on_camera` to false.
 7. Hold shots. Check the share of time in shots of 3 seconds or more against the form.
 8. The plan has no gaps. A black card or a title card is a shot of its own, so the
-   shots add up to the running time.
+   shots add up to the running time. Give it `"source": {"type": "design", ...}` as
+   `shotkit` describes. A card belongs to no scene.
 9. Use three-digit ids from the first shot: `shot_001`. A long piece passes 99 shots.
 
 ### Step 7. Check, and open the board
