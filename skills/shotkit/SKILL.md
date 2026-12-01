@@ -1,13 +1,13 @@
 ---
 name: shotkit
-description: Run the whole Shotkit pipeline from one line of brief and open the board. Use when the user types /shotkit, or asks to "plan a video", "storyboard this and show me", "make a shot plan with prompts", or wants a storyboard, the prompts for their image or video generator and one page to see it all on. Also use when the user points at a folder of their own photos and clips, or says "use my footage", "make a video from these", "what can we make from this shoot". Plans the shots, writes the prompts, renders the board and opens it in a browser. For one step only, such as prompts for an existing shots.json or a check of one frame, use that step's own skill.
+description: Run the whole Shotkit pipeline from one line of brief and open the board. Use when the user types /shotkit, or asks to "plan a video", "storyboard this and show me", "make a shot plan with prompts", or wants a storyboard, the prompts for their image or video generator and one page to see it all on. Also use when the user points at a folder of their own photos and clips, or says "use my footage", "make a video from these", "what can we make from this shoot". Plans the shots, writes the prompts, renders the board and opens it in a browser. A trailer, a film, a scene or anything past about 90 seconds is planned in scenes, after a few questions. For one step only, such as prompts for an existing shots.json or a check of one frame, use that step's own skill.
 ---
 
 # Shotkit
 
 One line of brief in. A plan, prompts and an open board out.
 
-This skill runs the other five in order and puts the result on screen. The user should
+This skill runs the other six in order and puts the result on screen. The user should
 not have to know the skills' names, ask for each step, or go looking for files. They
 type a brief and a browser tab opens with every shot on it.
 
@@ -39,6 +39,25 @@ If none exists, the skills were copied without the tools. Tell the user, and off
 run.
 
 ## Steps
+
+### 0. Short or long?
+
+A long piece is planned differently, so decide this first. It is long when the brief:
+
+- names a trailer, a film, a scene with dialogue, an episode, a documentary, a brand
+  film or a music video, or
+- asks for more than about 90 seconds, or
+- points at a script or a treatment.
+
+For a long piece, follow `long-form-architect` for the plan. It replaces steps 1 and 3
+below. It asks its questions before it plans, one at a time, and it stops for a yes on
+the story and again on the shot count. Do not fill those gaps with defaults: a wrong
+guess about a film costs days. Steps 2, 4 and 6 are the same.
+
+Skip step 5 in the same run. In a long piece the look and the lock pictures for the
+people and places come before any shot prompt, and the user approves them first.
+
+Everything else is short. Carry on at step 1.
 
 ### 1. Read the brief and fill the gaps yourself
 

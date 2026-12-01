@@ -1,0 +1,93 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 1,
+  "created_at": "2026-12-01T13:15:53Z",
+  "shot_id": "shot_003",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-1/shot_003.jpg",
+  "image_sha256": "cb9f65a5ae23378dc995c55e34e39498e30b30b36fefe0a632ddba9b3d079db2",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_tomas",
+      "image_ref": "locks/superseded/lock_tomas.jpg",
+      "image_sha256": "760966b7457815c871544a1b3aaf5ce68aef115b1a93cda0fb2435b3d4af1425",
+      "holds": false,
+      "note": "Same man, same jumper and collar. The darned patch is on the right elbow; the lock picture has it on the left."
+    },
+    {
+      "kind": "lock",
+      "id": "lock_mara",
+      "image_ref": "locks/superseded/lock_mara.jpg",
+      "image_sha256": "0a8a77205181f8c7c35c912b6d8eec6a793b5984b863b0aff01acf66c871cfb3",
+      "holds": true,
+      "note": "Same face, coat, jumper and chain. Hair is wavier and pushed back."
+    },
+    {
+      "kind": "lock",
+      "id": "lock_kitchen",
+      "image_ref": "locks/lock_kitchen.jpg",
+      "image_sha256": "68bc8b801329d3c84f4e42d00315ebb9c911226eefb84dc5f9e317cb780e2a09",
+      "holds": true,
+      "note": "Same room and the same things in the same places: window, range, hooks with two coats, door, lamp, mug, bowl."
+    },
+    {
+      "kind": "lock",
+      "id": "lock_letter",
+      "image_ref": "locks/superseded/lock_letter.jpg",
+      "image_sha256": "7a2a96989a810b401efb0f5ec57ebb9402f93cc849e249ecfce8abf0abb167ff",
+      "holds": true,
+      "note": "Same cream sheet in three panels, blue letterhead top left, typed lines in the middle."
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_004",
+      "image_ref": "frames/round-1/shot_004.jpg",
+      "image_sha256": "435a523656ec2eabddc5fbfe6db368cd21dc50d8775a5e897d37348e2db62b46",
+      "holds": true,
+      "note": "Same lamp beside his far hand, same window behind him, patch on the same elbow as here."
+    }
+  ],
+  "verdict": "REVISE",
+  "confidence": "MEDIUM",
+  "working": [
+    "The room is lock_kitchen: deep window on the left wall, black range in its alcove, two coats on hooks beside the plank door, pine table, green lamp, mug and bowl.",
+    "Tomas is seated on the left and Mara stands on the right by the door, as the scene places them. The letter lies between them.",
+    "One warm lamp against blue dusk in the window. Shadow falls away from the lamp.",
+    "Tomas matches the lock picture in face, beard, thin grey hair, brown jumper and check collar. Mara matches in face, coat, jumper and chain.",
+    "The letter is cream, in three panels, with a small blue letterhead at the top left and typed lines in the middle, as in the lock picture."
+  ],
+  "issues": [
+    {
+      "layer": "Continuity",
+      "severity": "major",
+      "note": "lock_tomas: the darned patch is on his right elbow, the arm nearest the camera, at the lower left of frame. The lock picture has the patch on his left elbow. This is the master, so shots that derive from it carry the wrong side.",
+      "fix_type": "prompt-level",
+      "fix": "State 'a darned patch on the LEFT elbow' and give the side view from the lock picture. From this camera his left arm is the far one, so the near elbow should be plain knit. Make this frame again before the shots that derive from it."
+    },
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "lock_mara: her hair is wavy and pushed back off the forehead. The lock picture and shot_002 have straighter hair that falls over the forehead. The grey at her left temple is right and the face is the same, She is small in this frame, so it holds.",
+      "fix_type": "prompt-level",
+      "fix": "No change for this alone. If the frame is made again, add 'short straight tousled hair falling over the forehead, grey only at the left temple' and give the lock picture."
+    },
+    {
+      "layer": "Shot Spec",
+      "severity": "minor",
+      "note": "The letter lies square to the camera with its top edge toward the range. Tomas sits side on to it, so it is not in front of him to read, and his eyes go to the table edge beside his hands.",
+      "fix_type": "prompt-level",
+      "fix": "Turn the sheet a quarter turn so it faces him and put it under his eyes, between his hands."
+    }
+  ]
+}

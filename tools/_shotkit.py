@@ -30,13 +30,14 @@ INSTALLED = TOOLS_DIR.name == "shotkit-tools"
 SKILLS_ROOT = REPO_ROOT / "skills"
 BRAND_PACKS_DIR = REPO_ROOT / ("shotkit-brand-packs" if INSTALLED else "brand-packs")
 
-# The six skills shotkit ships. install.sh installs exactly these. After an install,
+# The seven skills shotkit ships. install.sh installs exactly these. After an install,
 # ~/.claude/skills/ also holds every other skill the user has, so any tool that walks
-# skills/ walks these six and nothing else.
+# skills/ walks these seven and nothing else.
 SHOTKIT_SKILLS = (
     "shotkit",
     "brand-lock-extractor",
     "storyboard-architect",
+    "long-form-architect",
     "visual-prompt-forge",
     "visual-asset-critic",
     "storyboard-html-preview",
@@ -44,7 +45,7 @@ SHOTKIT_SKILLS = (
 
 
 def shotkit_skill_dirs(skills_root: Path | None = None) -> list[Path]:
-    """The five shotkit skill directories under skills_root, whether or not they exist."""
+    """The shotkit skill directories under skills_root, whether or not they exist."""
     root = skills_root or SKILLS_ROOT
     return [root / name for name in SHOTKIT_SKILLS]
 
@@ -377,6 +378,26 @@ def find_frame(output_dir: Path, shot_id: str, round_no: int | None = None) -> P
             candidate = legacy / f"{shot_id}.{ext}"
             if candidate.exists():
                 return candidate
+    return None
+
+
+def lock_picture(output_dir: Path, lock: dict) -> Path | None:
+    """
+    The approved picture of a lock in a long piece, or None while there is none.
+
+    It is the file the lock's `image` names, or locks/<id>.<ext>. shots.json is written
+    once, so a picture made later is found by its name, not by an edit to the plan. A
+    path that leaves the run folder is never read, whatever the plan says.
+    """
+    lock_id = lock.get("id")
+    if not isinstance(lock_id, str):
+        return None
+    root = output_dir.resolve()
+    candidates = [output_dir / lock["image"]] if isinstance(lock.get("image"), str) else []
+    candidates += [output_dir / "locks" / f"{lock_id}.{ext}" for ext in IMAGE_EXTS]
+    for path in candidates:
+        if path.is_file() and root in path.resolve().parents:
+            return path
     return None
 
 

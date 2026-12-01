@@ -32,6 +32,8 @@ from pathlib import Path
 SHOT_HEADER = re.compile(
     r"^#\s*(?:revision\s+of\s+)?(shot_\d{2,3})\b(.*)$", re.IGNORECASE
 )
+# In prompts/locks/ a block is a lock picture's prompt and opens with '# lock_<name>'.
+LOCK_HEADER = re.compile(r"^#\s*(?:revision\s+of\s+)?(lock_[a-z0-9_]{1,40})\b(.*)$")
 COMMENT_LINE = re.compile(r"^\s*#")
 
 
@@ -49,10 +51,10 @@ class Block:
 
     def annotation_counts(self) -> dict[str, int]:
         """Annotations by kind, in a fixed order, skipping kinds with none."""
-        counts = {"params": 0, "fix": 0, "variant": 0, "covers": 0, "note": 0}
+        counts = {"params": 0, "fix": 0, "variant": 0, "covers": 0, "refs": 0, "note": 0}
         for line in self.annotations:
             key = line.lstrip("#").strip().lower()
-            for kind in ("params", "fix", "variant", "covers"):
+            for kind in ("params", "fix", "variant", "covers", "refs"):
                 if key.startswith(kind):
                     counts[kind] += 1
                     break
@@ -66,6 +68,7 @@ class Block:
             "fix": "fix note",
             "variant": "variant line",
             "covers": "covers line",
+            "refs": "refs line",
             "note": "other note",
         }
         parts = [
@@ -91,13 +94,14 @@ def get_clipboard_command() -> list[str] | None:
     return None
 
 
-def parse_prompt_text(text: str) -> list[Block]:
+def parse_prompt_text(text: str, lock_blocks: bool = False) -> list[Block]:
     """Split a prompt file into shot blocks, separating annotations from prompt body."""
     blocks: list[Block] = []
     current: Block | None = None
+    opener = LOCK_HEADER if lock_blocks else SHOT_HEADER
 
     for line in text.splitlines():
-        match = SHOT_HEADER.match(line)
+        match = opener.match(line)
         if match:
             current = Block(match.group(1), line.strip())
             blocks.append(current)
@@ -113,7 +117,8 @@ def parse_prompt_text(text: str) -> list[Block]:
 
 
 def parse_prompt_file(path: Path) -> list[Block]:
-    return parse_prompt_text(path.read_text(encoding="utf-8"))
+    return parse_prompt_text(path.read_text(encoding="utf-8"),
+                             lock_blocks=path.resolve().parent.name == "locks")
 
 
 def copy_to_clipboard(text: str) -> bool:
@@ -226,6 +231,17 @@ def selftest() -> int:
         print("  ok    selftest: --list counts fix notes as fix notes")
     else:
         print(f"  FAIL  selftest: fix notes labelled as {blocks[0].label()!r}")
+        ok = False
+
+    lock_blocks = parse_prompt_text(
+        "# Storyboard: x\n\n# lock_mara, two views\n# refs: locks/lock_kitchen.png\nA woman of forty.\n",
+        lock_blocks=True,
+    )
+    if ([b.shot_id for b in lock_blocks] == ["lock_mara"] and lock_blocks[0].prompt() == "A woman of forty."
+            and lock_blocks[0].annotation_counts() == {"refs": 1}):
+        print("  ok    selftest: a lock picture's prompt is a block, and its refs line is not copied")
+    else:
+        print("  FAIL  selftest: lock block not parsed")
         ok = False
 
     header_only = parse_prompt_text("# Storyboard: x\n# Generator: flux\n")

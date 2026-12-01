@@ -18,12 +18,19 @@ Provenance invariant (version 1.1 and later):
     identified. The critic's own rubric says HIGH means all three were available.
   - generator, when named, must be an id in the capability matrix.
 
+Continuity invariant (version 1.2, a shot in a long piece):
+  - compared_to names a lock by a lock id, and a master or a neighbour by a shot id.
+  - Nothing is listed twice.
+  - An entry that does not hold needs a Continuity issue of major or blocking severity.
+    "It is a different man" cannot sit beside a verdict of ACCEPT.
+
 A critique that claims ACCEPT while carrying a blocking issue passes the schema but
 FAILS here. So does a 1.1 critique that records an image hash and no image path.
 
 Usage:
     python tools/validate_critique.py path/to/critique.json [...]
     python tools/validate_critique.py path/to/output-dir      # every critique in the tree
+    python tools/validate_critique.py output/critiques/round-2   # one round's folder
     python tools/validate_critique.py --examples              # bundled fixtures
     python tools/validate_critique.py --selftest              # prove the gates fire
 """
@@ -134,6 +141,45 @@ def check_provenance(data: dict, known_generators: set[str]) -> list[str]:
     return errors
 
 
+def check_continuity(data: dict) -> list[str]:
+    """The continuity invariant. compared_to is the record of what a frame was held against."""
+    errors: list[str] = []
+    compared = data.get("compared_to")
+    if compared is None:
+        return errors
+    if data.get("version") in ("1.0", "1.1"):
+        errors.append(
+            f"continuity: compared_to needs version 1.2, this critique declares {data.get('version')}"
+        )
+    seen: set[tuple[str, str]] = set()
+    broken: list[str] = []
+    for entry in compared:
+        kind, ident = entry["kind"], entry["id"]
+        wants_lock = kind == "lock"
+        if wants_lock != ident.startswith("lock_"):
+            errors.append(
+                f"continuity: a '{kind}' entry names '{ident}'; a lock is named by its lock id, "
+                f"a master or a neighbour by its shot id"
+            )
+        if (kind, ident) in seen:
+            errors.append(f"continuity: {ident} is listed twice as '{kind}'")
+        seen.add((kind, ident))
+        if not entry["holds"]:
+            broken.append(ident)
+    if broken:
+        serious = [
+            issue for issue in data.get("issues", [])
+            if issue.get("layer") == "Continuity" and issue.get("severity") in ("major", "blocking")
+        ]
+        if not serious:
+            errors.append(
+                "continuity: " + ", ".join(broken) + " marked as not holding, and no Continuity "
+                "issue of major or blocking severity says what differs. A break that is not "
+                "written down passes as ACCEPT"
+            )
+    return errors
+
+
 def validate_doc(
     data: dict,
     validator: Draft202012Validator,
@@ -151,11 +197,12 @@ def validate_doc(
 
     errors += check_gating(data)
     errors += check_provenance(data, known_generators or set())
+    errors += check_continuity(data)
 
     if data.get("version") == "1.0":
         warnings.append(
             "version 1.0 carries no run id, no round, and no content hashes, so the "
-            "verdict cannot be tied to the bytes it reviewed; re-emit as 1.1"
+            "verdict cannot be tied to the bytes it reviewed; re-emit as 1.1 or later"
         )
 
     return (errors, warnings)
@@ -295,6 +342,63 @@ def _selftest_cases() -> list[tuple[str, dict, bool]]:
             False,
         ),
         (
+            "1.2 with a lock that holds passes",
+            doc(version="1.2", verdict="ACCEPT", issues=[], compared_to=[
+                {"kind": "lock", "id": "lock_mara", "image_ref": "locks/lock_mara.png",
+                 "image_sha256": "d" * 64, "holds": True},
+                {"kind": "master", "id": "shot_03", "image_ref": "frames/round-1/shot_03.png",
+                 "image_sha256": "b" * 64, "holds": True, "note": "same room, same lamp"},
+            ]),
+            True,
+        ),
+        (
+            "a lock that does not hold beside ACCEPT is rejected",
+            doc(version="1.2", verdict="ACCEPT", issues=[], compared_to=[
+                {"kind": "lock", "id": "lock_mara", "image_ref": "locks/lock_mara.png",
+                 "image_sha256": "d" * 64, "holds": False},
+            ]),
+            False,
+        ),
+        (
+            "a lock that does not hold needs a Continuity issue, not any issue",
+            doc(version="1.2", compared_to=[
+                {"kind": "lock", "id": "lock_mara", "image_ref": "locks/lock_mara.png",
+                 "image_sha256": "d" * 64, "holds": False},
+            ]),
+            False,
+        ),
+        (
+            "a lock that does not hold with a major Continuity issue passes as REVISE",
+            doc(version="1.2", issues=[{**major_issue, "layer": "Continuity",
+                                        "note": "the darn is on the right elbow, the lock has it on the left"}],
+                compared_to=[
+                    {"kind": "lock", "id": "lock_tomas", "image_ref": "locks/lock_tomas.png",
+                     "image_sha256": "d" * 64, "holds": False},
+                ]),
+            True,
+        ),
+        (
+            "a lock entry that names a shot is rejected",
+            doc(version="1.2", compared_to=[
+                {"kind": "lock", "id": "shot_03", "image_ref": "frames/round-1/shot_03.png",
+                 "image_sha256": "d" * 64, "holds": True},
+            ]),
+            False,
+        ),
+        (
+            "compared_to on a 1.1 critique is rejected",
+            doc(compared_to=[
+                {"kind": "lock", "id": "lock_mara", "image_ref": "locks/lock_mara.png",
+                 "image_sha256": "d" * 64, "holds": True},
+            ]),
+            False,
+        ),
+        (
+            "1.2 missing a required provenance field is rejected",
+            {"version": "1.2", "verdict": "ACCEPT", "confidence": "LOW", "issues": []},
+            False,
+        ),
+        (
             "1.1 missing a required provenance field is rejected",
             {
                 "version": "1.1",
@@ -337,7 +441,8 @@ def _collect(args: list[str]) -> list[Path] | None:
     for raw in args:
         path = Path(raw)
         if path.is_dir():
-            found = critique_paths(path)
+            # an output tree, or one folder of critiques such as critiques/round-2
+            found = critique_paths(path) or sorted(path.glob("*.critique.json"))
             if not found:
                 print(f"  FAIL  {raw}")
                 print("        - no critique files found in this output tree")

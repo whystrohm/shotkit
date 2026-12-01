@@ -165,8 +165,9 @@ other comment inside a block as an annotation it will not copy.
 Every adapter uses this one block format. Parameters go on a `# params:` line under the
 block header. Never write them as a second `# shot_NN, ...` line: every line that starts
 with `# shot_NN` opens a new block, and `validate_prompts.py` fails the file for a
-duplicate block. Other annotation lines are `# variant:` (a variant template, nano-banana)
-and `# covers: shot_03, shot_04` (the other shots a multi-shot sequence renders, seedance).
+duplicate block. Other annotation lines are `# variant:` (a variant template, nano-banana),
+`# covers: shot_03, shot_04` (the other shots a multi-shot sequence renders, seedance) and
+`# refs:` (the pictures passed with the prompt, see Long form below).
 
 Record the run and round in the header, not a wall-clock "Generated" line. A timestamp in
 the header made every file differ between two otherwise identical runs, which is a strange
@@ -269,6 +270,101 @@ that satisfies the fix and leave every other layer byte-identical. If you find y
 rewriting a prompt the critique did not ask you to touch, stop: that is drift, and it will
 read as a mystery six shots later.
 
+## Long form
+
+A plan from `long-form-architect` has `scenes` and `locks`. A shot that belongs to a scene
+is held by its locks and its scene, not by the series_lock: the place and the light change
+from scene to scene, so one environment string cannot describe every frame. Rule 3 below
+still holds for a shot with no scene.
+
+Work in the order `long-form-architect/references/making.md` gives: lock pictures first,
+then each scene's master, then the coverage as edits of the master, then clips from the
+approved stills.
+
+### The pictures passed with a prompt
+
+List them on a `# refs:` line under the block header, in the order they are passed. Paths
+are relative to the output folder:
+
+```
+# shot_004, The exchange, 16.0-22.0s, over-shoulder 40mm
+# refs: frames/round-1/shot_003.png, locks/lock_tomas.png
+Move the camera behind her right shoulder, onto him. Keep the room, the lamp and the
+light as they are. He does not look up from the letter.
+```
+
+A lock picture is `locks/<lock id>.<ext>`, or the path the lock's `image` names. A frame
+is `frames/round-N/<shot id>.<ext>`. A ref that is neither is warned. It stands in for no
+sentence and does not carry the look. A shot's own frame that is not on disk stands in
+for nothing. Refs on a still for a generator whose capability entry takes no reference
+pictures are warned: that prompt has to carry every sentence itself.
+
+### What a still's prompt carries
+
+| What | The rule |
+|---|---|
+| Every lock the shot names | Its `sentence` word for word, or its picture under `# refs:`, or a frame of the same scene that already shows it |
+| A lock in a new state | The state's text word for word. The lock picture shows the thing before the change. A frame of the same scene that shows the lock already carries the state |
+| The look | The look lock's `sentence` word for word, unless a lock picture or a frame of the run is listed under `# refs:`. Those carry the look, because both were made in it. Any other picture does not |
+| The scene's light | `scenes[].light` word for word, or a frame of the same scene. A place lock shows the place at one hour only |
+| Coverage (`derives_from`) | Start from the master's frame. Coverage that does not list it under `# refs:` is warned, not failed. Say what the camera does and what changes. Do not describe the room again: that is guidance, and no tool checks it on a still |
+
+Word for word means what Rule 3 means: the whole string, no synonym, no dropped clause.
+The sentence may start with a capital letter. A lock sentence, a state, the look or the
+light may wrap across lines in the file. Whitespace is collapsed before the match.
+
+### What a clip's prompt carries
+
+A clip starts from the shot's accepted still, listed under `# refs:`. The tool checks
+only that a still is listed. It does not check that the still was accepted. A clip that
+starts from a still of another scene is warned.
+
+Its prompt says what moves, in what order, how many times, and what the camera does. It
+does not repeat a lock sentence or the look: describing them again invites the generator
+to redraw them, and the tool warns. Leave the light out too. No tool checks that.
+
+A line spoken on camera goes in the prompt word for word. A clip prompt without it is
+warned. Put the line in quotes. The quotes are not checked. The line stays in the prompt
+even when a subtitle overlay has the same words.
+
+A clip with no first frame is an error when the shot names a character lock, because a
+video generator may take no reference pictures and the face then has nothing to hold it.
+For any other shot it is a warning.
+
+### Prompt files for a long piece
+
+One file per generator per round: `prompts/round-N/<generator>.txt`. It holds the blocks
+of every scene. There is no file name per scene. To make the piece scene by scene, add
+`# Scenes: scene_02` to the header, and the file is a full pass for that scene only.
+Several scenes are separated by commas. Without the line, a file that is not `revised-`
+covers every generated shot in the plan.
+
+### Lock pictures
+
+Their prompts go in `output/prompts/locks/<generator>.txt`, one block per lock:
+
+```
+# Storyboard: {project title}
+# Generator: gpt-image
+# Brand-lock: brand-lock.snapshot.md
+# Run: {run_id from run.json}
+
+# lock_mara, two views in one picture
+{the look sentence} {Mara's lock sentence} Two views at the same scale, ...
+```
+
+Each block names a lock in the plan, once, and carries that lock's sentence word for
+word. A block that lists no picture under `# refs:` carries the look too. The look
+lock's own block needs only its own sentence. A lock made as an edit of another lock's
+picture lists that picture under `# refs:` and needs no look paragraph. A prop is made
+that way, in its place, so the table under it is the same table.
+`long-form-architect/references/continuity.md` has the rules for what a lock picture
+shows.
+
+`validate_prompts.py` checks the rules in this section that name an error or a warning.
+`sk validate` runs it, also when only `prompts/locks/*.txt` exists. It does not check
+that a lock picture shows two views, or that every lock has a prompt.
+
 ## Hard rules
 
 These are non-negotiable. Violating them produces broken output even if the prompt looks fine.
@@ -301,6 +397,9 @@ dropped clause, no synonym, no inserted adjective.
 
 `character` is a warning rather than an error, because a shot with no person in it can
 legitimately leave it out. When the shot has a person, it is verbatim too.
+
+In a long piece, a shot that belongs to a scene follows the Long form rules above
+instead: its lock sentences and its scene's light take the place of these three anchors.
 
 A shot may override `environment_ref` or `lighting_ref`, with its reason in the rationale.
 Then that shot's prompt carries the override text verbatim in place of the series anchor.
@@ -384,6 +483,10 @@ Run the validator. Do not eyeball this list.
 - **Rule 1**: no on-screen text copy appears in any prompt
 - **Rule 3**: `environment`, `lighting`, and `color_grade` appear verbatim, with the
   character anchor as a warning
+- **Long form**: each lock a shot names is carried word for word or passed as a picture,
+  a lock in a new state says the state, the scene's light is carried or a frame of the
+  scene is passed, a clip of a person starts from a still, and a lock picture's prompt
+  carries its own sentence and the look
 
 What it cannot check, and you still have to:
 

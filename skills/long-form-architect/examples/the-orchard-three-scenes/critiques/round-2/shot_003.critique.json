@@ -1,0 +1,92 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 2,
+  "created_at": "2026-12-01T13:14:35Z",
+  "shot_id": "shot_003",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-2/shot_003.jpg",
+  "image_sha256": "441eb40c26d934b25b13966c455ca2f9535a01ee03171f0ef8b0f8295108c589",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_tomas",
+      "image_ref": "locks/lock_tomas.jpg",
+      "image_sha256": "80f462bfc85815975f6f5f21815dc208c97f7e8b22a5e9a5614d3b424079a372",
+      "holds": true,
+      "note": "same man; side hair is fuller and more curled"
+    },
+    {
+      "kind": "lock",
+      "id": "lock_mara",
+      "image_ref": "locks/lock_mara.jpg",
+      "image_sha256": "ad7c9013a11797f33eebf0fbbe6cf215c73121e50ba361e43f61c57b4afc46bf",
+      "holds": true,
+      "note": "same woman; grey band is broader"
+    },
+    {
+      "kind": "lock",
+      "id": "lock_kitchen",
+      "image_ref": "locks/lock_kitchen.jpg",
+      "image_sha256": "68bc8b801329d3c84f4e42d00315ebb9c911226eefb84dc5f9e317cb780e2a09",
+      "holds": true,
+      "note": "same room; lamp moved up the table, mug, bowl and one chair gone"
+    },
+    {
+      "kind": "lock",
+      "id": "lock_letter",
+      "image_ref": "locks/lock_letter.jpg",
+      "image_sha256": "1e2813498faad05b0b9debfd630bf0d0fefed4b5273a06da2407e25a0886e939",
+      "holds": true,
+      "note": "cream sheet, blue mark top left, typed; creases too small to see"
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_004",
+      "image_ref": "frames/round-2/shot_004.jpg",
+      "image_sha256": "bd095168fc5846620afbc1119749982b97dabfc119ef38ae5dc9e292b60c9850",
+      "holds": true,
+      "note": "sides, window, lamp and chair blanket agree"
+    }
+  ],
+  "verdict": "ACCEPT",
+  "confidence": "MEDIUM",
+  "working": [
+    "Tomas is seated on the left, Mara stands on the right on the door side, and the letter lies on the table between them. This is the layout scene_02 gives.",
+    "The room is lock_kitchen: deep window on the left wall with the crock of spoons and the apples on the sill, black range in its alcove, two coats on hooks, plank door on the right, green lamp on the pine table.",
+    "Light is as the scene says: blue from the window on the left, one warm pool from the green lamp, shadow elsewhere.",
+    "Both faces match their locks. Tomas: bald freckled crown, white side hair, white stubble, check collar under the brown jumper. Mara: short dark hair with grey at the temple, navy coat, grey jumper."
+  ],
+  "issues": [
+    {
+      "layer": "Shot Spec",
+      "severity": "minor",
+      "note": "The letter lies square to the camera with its letterhead at the far left corner. Tomas sits at the long left side of the table, so the sheet is sideways to him and he could not read it where it lies.",
+      "fix_type": "prompt-level",
+      "fix": "Not worth a remake alone. Shots 006 and 012 already match this placing. If the master is remade for another reason, turn the sheet a quarter turn so its top edge points away from Tomas and remake the two inserts to match."
+    },
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "lock_kitchen: the lamp stands halfway up the table here; the lock has it at the near left end. The mug and bowl beside the lamp and the chair at the near right are gone.",
+      "fix_type": "post-level",
+      "fix": "No fix needed. Take this master as the table layout for scene_02 and hold the other shots to it."
+    },
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "lock_mara: the grey is a broad band above the ear here; the lock shows a narrow streak in front of the ear. lock_letter: the two creases cannot be seen at this size.",
+      "fix_type": "post-level",
+      "fix": "Leave as is. Neither shows at the size of a wide shot."
+    }
+  ]
+}

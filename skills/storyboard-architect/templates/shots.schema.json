@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://whystrohm.com/schemas/shotkit/shots.schema.json",
   "title": "Shots",
-  "description": "Structured shot list for a storyboard. Versioned, audit-friendly, generator-agnostic. Write-once: the QA loop never mutates this file, so its hash in run.json stays valid for the life of the project. Cross-field rules this schema cannot express (end greater than start, shots tiling project.duration_s, on_screen_text resolving into text-overlays.json, overlay colors coming from the brand-lock palette) are enforced by tools/validate_shots.py.",
+  "description": "Structured shot list for a storyboard. Versioned, audit-friendly, generator-agnostic. Write-once: the QA loop never mutates this file, so its hash in run.json stays valid for the life of the project. Cross-field rules this schema cannot express (end greater than start, shots tiling project.duration_s, on_screen_text resolving into text-overlays.json, overlay colors coming from the brand-lock palette) are enforced by tools/validate_shots.py. Version 1.3 adds the long-form fields: project.form, scenes, locks, and per-shot scene, setup, lens_mm, locks, derives_from and speech. All are optional, so a 1.2 file is a valid 1.3 file.",
   "type": "object",
   "required": [
     "version",
@@ -18,7 +18,8 @@
       "enum": [
         "1.0",
         "1.1",
-        "1.2"
+        "1.2",
+        "1.3"
       ],
       "description": "1.1 added optional shot.assets and top-level meta. 1.2 added content hashes and critique back-references to shot.assets.generated, and allows on_screen_text to be an array so a shot can carry more than one overlay. Backward compatible: every valid 1.0 file is a valid 1.2 file."
     },
@@ -105,6 +106,40 @@
               "description": "True when generated clips should carry sound from the video model. False or absent keeps clips silent, so sound is added in the edit. A model that can add sound bills more for it."
             }
           }
+        },
+        "form": {
+          "type": "string",
+          "enum": [
+            "short",
+            "long"
+          ],
+          "description": "Version 1.3. 'long' marks a piece planned in scenes by long-form-architect: a trailer, a film, a scene, an episode. Absent means short."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "trailer",
+            "teaser",
+            "short-film",
+            "scene",
+            "episode",
+            "documentary",
+            "brand-film",
+            "music-video",
+            "other"
+          ],
+          "description": "Version 1.3. The form of a long piece. It sets the sections."
+        },
+        "lenses_mm": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "description": "Version 1.3. The focal lengths chosen for the whole piece, in millimetres. Every shot's lens_mm is one of them."
         }
       }
     },
@@ -138,6 +173,164 @@
         "color_grade": {
           "type": "string",
           "minLength": 1
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Version 1.3. The scenes of a long piece. A scene is one place at one hour, with one light. Every shot of a long piece names its scene.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "hour",
+          "light"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^scene_[0-9]{2,3}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "section": {
+            "type": "string",
+            "description": "The section of the piece this scene sits in, for example Hook or World."
+          },
+          "place": {
+            "type": "string",
+            "pattern": "^lock_[a-z0-9_]{1,40}$",
+            "description": "The lock of the place the scene happens in."
+          },
+          "hour": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The time of day, in words: dawn, late afternoon, night."
+          },
+          "light": {
+            "type": "string",
+            "minLength": 1,
+            "description": "One main source of light and its direction. Every shot in the scene inherits it."
+          },
+          "weather": {
+            "type": "string"
+          },
+          "story_order": {
+            "type": "number",
+            "description": "Where the scene sits in story time, when the cut shows scenes out of order. States of locks follow story time."
+          },
+          "who": {
+            "type": "array",
+            "description": "Who is in the scene and on which side of the frame they stay.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "lock"
+              ],
+              "properties": {
+                "lock": {
+                  "type": "string",
+                  "pattern": "^lock_[a-z0-9_]{1,40}$"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "left",
+                    "right",
+                    "centre"
+                  ]
+                },
+                "wears": {
+                  "type": "string",
+                  "description": "What they wear here, when it differs from their lock."
+                },
+                "where": {
+                  "type": "string",
+                  "description": "Where they are in the place for the whole scene, in a few words: seated at the table, standing by the door."
+                }
+              }
+            }
+          },
+          "purpose": {
+            "type": "string",
+            "description": "What the scene is for, in one line."
+          }
+        }
+      }
+    },
+    "locks": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Version 1.3. One approved picture and one fixed sentence for each person, place, prop or vehicle that appears in more than one shot, and for the look. Every shot that shows the thing names its lock.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "sentence"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^lock_[a-z0-9_]{1,40}$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "character",
+              "place",
+              "prop",
+              "vehicle",
+              "look"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sentence": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The fixed description. It goes into every prompt word for word."
+          },
+          "image": {
+            "type": "string",
+            "description": "Path to the approved picture, relative to the run folder. Absent until the picture is made and approved."
+          },
+          "says": {
+            "type": "string",
+            "description": "For a character with a hard name: how the name sounds, for a speech generator."
+          },
+          "states": {
+            "type": "array",
+            "description": "How the thing changes during the story.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from_scene",
+                "state"
+              ],
+              "properties": {
+                "from_scene": {
+                  "type": "string",
+                  "pattern": "^scene_[0-9]{2,3}$"
+                },
+                "state": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -607,6 +800,68 @@
                 "measured": {
                   "type": "number"
                 }
+              }
+            }
+          },
+          "scene": {
+            "type": "string",
+            "pattern": "^scene_[0-9]{2,3}$",
+            "description": "Version 1.3. The scene this shot belongs to."
+          },
+          "setup": {
+            "type": "string",
+            "enum": [
+              "establishing",
+              "master",
+              "two-shot",
+              "over-shoulder",
+              "single",
+              "insert",
+              "reaction",
+              "cutaway",
+              "pov"
+            ],
+            "description": "Version 1.3. The camera position's job in the scene's coverage."
+          },
+          "lens_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Version 1.3. Focal length in millimetres."
+          },
+          "locks": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^lock_[a-z0-9_]{1,40}$"
+            },
+            "description": "Version 1.3. Every lock this shot shows."
+          },
+          "derives_from": {
+            "type": "string",
+            "pattern": "^shot_[0-9]{2,3}$",
+            "description": "Version 1.3. For coverage made as an edit of a master still: the master shot's id."
+          },
+          "speech": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "speaker",
+              "line",
+              "on_camera"
+            ],
+            "description": "Version 1.3. One spoken line. on_camera true means the mouth is seen and has to match.",
+            "properties": {
+              "speaker": {
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "string",
+                "minLength": 1
+              },
+              "on_camera": {
+                "type": "boolean"
               }
             }
           }

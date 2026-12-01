@@ -27,7 +27,7 @@ Usage:
     python tools/validate_brand_lock.py --snapshots            # every bundled snapshot
     python ~/.claude/shotkit-tools/validate_brand_lock.py ...  # the same, after install
 
---snapshots searches the five shotkit skill directories only. After an install the
+--snapshots searches the shotkit skill directories only. After an install the
 tools sit inside ~/.claude/, and searching all of it would pick up files that belong
 to other tools.
     python tools/validate_brand_lock.py --selftest
@@ -227,7 +227,7 @@ def validate_brand_lock(
 
 
 def find_snapshots(skills_root: Path | None = None) -> list[Path]:
-    """Every brand-lock.snapshot.md under the five shotkit skill directories."""
+    """Every brand-lock.snapshot.md under the shotkit skill directories."""
     found: list[Path] = []
     for skill_dir in shotkit_skill_dirs(skills_root):
         if skill_dir.is_dir():

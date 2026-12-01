@@ -9,8 +9,8 @@
   "properties": {
     "version": {
       "type": "string",
-      "enum": ["1.0", "1.1"],
-      "description": "1.1 adds run_id, round, created_at, the *_sha256 hashes, prompt_ref, generator, model_version, seed, and the meta passthrough. 1.0 documents remain valid and are treated as legacy: they carry a verdict with no proof of what it reviewed."
+      "enum": ["1.0", "1.1", "1.2"],
+      "description": "1.1 adds run_id, round, created_at, the *_sha256 hashes, prompt_ref, generator, model_version, seed, and the meta passthrough. 1.2 adds compared_to, the continuity record of a long piece: the lock pictures and frames this frame was checked against. 1.0 documents remain valid and are treated as legacy: they carry a verdict with no proof of what it reviewed."
     },
     "meta": {
       "type": "object",
@@ -117,6 +117,27 @@
       ],
       "description": "Generation seed if the generator exposes one. Null when it does not."
     },
+    "compared_to": {
+      "type": "array",
+      "description": "Version 1.2. The pictures this frame was compared with, for a shot in a long piece: the lock picture of every lock the shot names, the scene's master, and the shots beside it in the cut. Each is identified by path and content hash, so a verdict given against a lock picture that was later remade can be told apart from one that still holds. 'holds' is the reviewer's answer to one question: is this the same person, place or thing as in that picture, in the same light where the light should match. An entry that does not hold needs a Continuity issue of major or blocking severity that says what differs. Enforced by tools/validate_critique.py and tools/validate_provenance.py.",
+      "items": {
+        "type": "object",
+        "required": ["kind", "id", "image_ref", "image_sha256", "holds"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string", "enum": ["lock", "master", "neighbour"] },
+          "id": {
+            "type": "string",
+            "pattern": "^(lock_[a-z0-9_]{1,40}|shot_[0-9]{2,3})$",
+            "description": "The lock's id for kind 'lock'. The shot's id for 'master' and 'neighbour'."
+          },
+          "image_ref": { "type": "string", "minLength": 1, "description": "Path to the picture compared with, relative to the output directory root." },
+          "image_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "holds": { "type": "boolean" },
+          "note": { "type": "string", "minLength": 1, "description": "What matches or what differs, in a few words." }
+        }
+      }
+    },
     "verdict": {
       "type": "string",
       "enum": ["ACCEPT", "REVISE", "REJECT"]
@@ -159,7 +180,7 @@
   "allOf": [
     {
       "if": {
-        "properties": { "version": { "const": "1.1" } },
+        "properties": { "version": { "enum": ["1.1", "1.2"] } },
         "required": ["version"]
       },
       "then": {

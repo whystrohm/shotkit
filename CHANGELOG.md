@@ -4,6 +4,85 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-01
+
+Long form, part 1: plan a trailer, a film or a scene in scenes, hold it with locks, and
+record what every frame was checked against. Every format change is additive. A 3.8 run
+passes every tool unchanged.
+
+### Added
+
+- **Long form: trailers, films and scenes.** A new skill, `long-form-architect`, plans a
+  piece that runs minutes. It asks its questions first, one at a time. It writes the
+  story in half a page and stops for a yes, then the sections, the scenes and the shot
+  count and stops again, then the shot list. `/shotkit` sends a brief there when it
+  names a trailer, a film, a scene or an episode, runs past about 90 seconds, or points
+  at a script. See `docs/long-form.md`.
+- **Scenes, locks and coverage in the plan.** `shots.json` version 1.3 adds `scenes`
+  (one place, one hour, one light each), `locks` (one fixed sentence, and later one
+  approved picture, for each person, place and prop that comes back), and per shot
+  `scene`, `setup`, `lens_mm`, `locks`, `derives_from` and `speech`. Every field is
+  optional. A 1.2 plan is a valid 1.3 plan.
+- **Checks for a long plan.** `sk validate` checks that every shot's scene and locks
+  exist, that coverage is made from a master in its own scene, that lenses stay inside
+  the piece's set, and that a line on camera fits its shot. It warns about a scene with
+  no master and an over-shoulder with no partner.
+- **The board for a long piece.** Shots grouped by scene with the scene's hour, light
+  and people. The camera position, lens and spoken line on each card. A Locks section
+  with each lock's sentence and picture (`locks/<lock id>.png`). A next step that goes
+  lock pictures, scene masters, the rest, then the check. A shot to film has its own
+  status, To film, and no longer asks for a prompt.
+- **Drawings and frames on one board.** A long shot keeps its drawing after its picture
+  arrives. A Drawings switch shows every shot as it was planned, and switches back to
+  what it became. A scene bar jumps to any scene.
+- **Prompt rules for a long piece.** A shot that belongs to a scene is held by its locks
+  and its scene, not by the series lock. `validate_prompts.py` checks that a still
+  carries each named lock's sentence word for word or passes its picture, that a lock in
+  a new state says the state, that the scene's light is carried or a frame of the scene
+  is passed, and that a clip of a person starts from a still. New annotation `# refs:`
+  lists the pictures passed with a prompt. New header `# Scenes:` makes a file a full
+  pass for those scenes. Lock pictures have prompts in `prompts/locks/`, checked for
+  their own sentence and the look. `copy-prompt.py` reads them. A sentence may wrap
+  across lines. A lock's picture may sit at the path its `image` names. A picture that
+  is no lock and no frame carries nothing, and neither do pictures listed for a
+  generator that takes none. A clip may carry a line spoken on camera when a subtitle
+  has the same words.
+- **`generate.py` and a long piece.** It cannot send reference pictures yet, so it
+  skips a still whose prompt lists pictures under `# refs:` and says why. A long piece
+  is not made with it in this version.
+- **The continuity check, recorded.** Critique format 1.2 adds `compared_to`: the lock
+  pictures, the scene master and the neighbouring shots a frame was held against, each
+  with its hash and whether it holds. A lock that does not hold needs a Continuity issue
+  of major or blocking severity. `validate_provenance.py` fails an ACCEPT in a long
+  piece that was not compared with its locks and its master, that was held against a
+  lock picture or a master frame since replaced, or whose lock picture has changed
+  since. A 1.1 critique is still valid.
+- **A long piece on the start page.** An empty live board now offers three ways to
+  begin: your own footage, a brief, or a trailer, film or scene.
+- **Example:** `skills/long-form-architect/examples/the-orchard-three-scenes`, an
+  invented piece in three scenes: 14 shots, 11 to film and 3 to generate. It ships its
+  lock pictures, 14 stills in round 1 and 13 in round 2, and a review of every frame
+  with the lock pictures it was compared with. The pictures were made by an outside
+  image model; the example's README says how.
+- **The board, for pictures made outside Shotkit.** A picture with no prompt on record
+  counts as framed, not prompted. When such a frame is sent back, the next step is to
+  make it again from the check, not to revise a prompt that does not exist. A shot to
+  film that carries a stand-in still says so, and the last step counts how many
+  accepted frames are stand-ins. A new frame dropped on a shot that was sent back goes
+  to the next round. A piece that cuts between scenes gets one full scene head per
+  scene and a short one each time it comes back.
+- **The Markdown copy of a long piece** carries the scenes, the locks with their
+  sentences, each shot's scene, setup, lens, locks and line, and what the latest check
+  held the frame against.
+- `sk validate` checks lock prompts when they are the only prompts. `sk doctor` lists
+  `long-form-architect`. `validate_shots.py` warns about a `story_order` on some scenes
+  only, and about a shot with no scene in a plan that has scenes.
+- `validate_critique.py` takes one round's folder as well as a whole run.
+
+### Fixed
+
+- The Claude.ai guide and the code comments said five skills. There are seven.
+
 ## [3.8.0] - 2026-11-23
 
 Everything since 3.7.0-rc.3, and the first final release with Canvas.

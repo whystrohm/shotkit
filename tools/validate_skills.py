@@ -6,11 +6,11 @@ Required fields:
 - name (string, matches the directory name)
 - description (string, at least 50 characters)
 
-Scope. The check covers the five shotkit skills and nothing else. After ./install.sh
+Scope. The check covers the shotkit skills and nothing else. After ./install.sh
 the tools sit in ~/.claude/shotkit-tools/ next to ~/.claude/skills/, which also holds
 every other skill the user has installed. Those are not shotkit's to judge.
 
-In a repo clone, a directory under skills/ that is not one of the five is an error:
+In a repo clone, a directory under skills/ that is not one of them is an error:
 install.sh would skip it, so it would never reach a user.
 
 Usage:
@@ -98,7 +98,7 @@ def check_tree(skills_root: Path, installed: bool) -> dict[str, list[str]]:
         for extra in sorted(d for d in skills_root.iterdir() if d.is_dir()):
             if extra.name not in SHOTKIT_SKILLS:
                 results[extra.name] = [
-                    "not one of the five shotkit skills, so install.sh would skip it; "
+                    "not one of the shotkit skills, so install.sh would skip it; "
                     "add it to SHOTKIT_SKILLS in tools/_shotkit.py and to install.sh"
                 ]
     return results

@@ -1,0 +1,101 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 2,
+  "created_at": "2026-12-01T13:14:35Z",
+  "shot_id": "shot_011",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-2/shot_011.jpg",
+  "image_sha256": "39ed7c10ea0cefa9eb99854631871982365d1ffc3c57b65e8e4e7a453c3e70ab",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_tomas",
+      "image_ref": "locks/lock_tomas.jpg",
+      "image_sha256": "80f462bfc85815975f6f5f21815dc208c97f7e8b22a5e9a5614d3b424079a372",
+      "holds": true,
+      "note": "same man; leaner face, thicker hair at the back"
+    },
+    {
+      "kind": "lock",
+      "id": "lock_mara",
+      "image_ref": "locks/lock_mara.jpg",
+      "image_sha256": "ad7c9013a11797f33eebf0fbbe6cf215c73121e50ba361e43f61c57b4afc46bf",
+      "holds": true,
+      "note": "same face in profile, hair, navy coat, grey jumper"
+    },
+    {
+      "kind": "lock",
+      "id": "lock_kitchen",
+      "image_ref": "locks/lock_kitchen.jpg",
+      "image_sha256": "68bc8b801329d3c84f4e42d00315ebb9c911226eefb84dc5f9e317cb780e2a09",
+      "holds": true,
+      "note": "same window, range alcove, hooks and door"
+    },
+    {
+      "kind": "master",
+      "id": "shot_003",
+      "image_ref": "frames/round-2/shot_003.jpg",
+      "image_sha256": "441eb40c26d934b25b13966c455ca2f9535a01ee03171f0ef8b0f8295108c589",
+      "holds": true,
+      "note": "sides and light agree; lamp and letter sit nearer the far end of the table, his chair has lost its blanket"
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_010",
+      "image_ref": "frames/round-2/shot_010.jpg",
+      "image_sha256": "6493c5aa536ccd4dbed0fad798cf1f0d136482a0e9feb33354fc15c4794c5042",
+      "holds": true,
+      "note": "this frame keeps the master's window. shot_010 is the frame that departs from it and the break is recorded there"
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_012",
+      "image_ref": "frames/round-2/shot_012.jpg",
+      "image_sha256": "a00e86714481e6584f22aed723c83d71036b35eb2a59294f37ecc8a985d32e39",
+      "holds": true,
+      "note": "letter and lamp agree"
+    }
+  ],
+  "verdict": "ACCEPT",
+  "confidence": "MEDIUM",
+  "working": [
+    "Tomas is on the left and Mara on the right, both in one frame, as the master has them.",
+    "He holds the green wax coat out at arm's length with his head turned away from her, and his own brown coat is over his other arm. She reaches for it and still wears only the navy coat, which is right for scene_02.",
+    "The two hooks by the door are empty now that both coats are down.",
+    "Room and light match the master: window with crock and apples on the left, range alcove, plank door on the right, green lamp and the letter on the table.",
+    "Hands are sound: his grip on the collar, her fingers on the cloth."
+  ],
+  "issues": [
+    {
+      "layer": "Shot Spec",
+      "severity": "minor",
+      "note": "The spec has him at the hooks by the door, holding the second coat out without turning round. Here he stands at the window end of the table, well away from the hooks, facing the camera with his head turned to the window. The beat still reads: he gives her the coat and does not look at her.",
+      "fix_type": "prompt-level",
+      "fix": "Not worth a remake alone. If it is remade, put him at the hooks beside the door with his back to her and the coat held out behind him."
+    },
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "lock_tomas: his face is leaner here and the hair at the back of his head is a thick mop of curls. The lock has a heavier face and thin wisps. It holds at this size.",
+      "fix_type": "post-level",
+      "fix": "Leave as is."
+    },
+    {
+      "layer": "Series Lock",
+      "severity": "minor",
+      "note": "The lock_tomas sentence asks for 'a darned elbow'. His left elbow is in full view on the outstretched arm with no darn. The sleeve also shows a looped stitch where the lock has plain rib.",
+      "fix_type": "post-level",
+      "fix": "Paint a darn onto the elbow once the lock says which elbow carries it."
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 1,
+  "created_at": "2026-12-01T13:15:53Z",
+  "shot_id": "shot_013",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-1/shot_013.jpg",
+  "image_sha256": "0b0890dece887c7250bf88e5ee70fd646412efd1836f28e7b9e65c288741c60b",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_tomas",
+      "image_ref": "locks/superseded/lock_tomas.jpg",
+      "image_sha256": "760966b7457815c871544a1b3aaf5ce68aef115b1a93cda0fb2435b3d4af1425",
+      "holds": true,
+      "note": "Small in frame: heavy build, white hair and beard. His coat hides the jumper and the elbow. More hair on the crown than the lock picture."
+    },
+    {
+      "kind": "lock",
+      "id": "lock_mara",
+      "image_ref": "locks/superseded/lock_mara.jpg",
+      "image_sha256": "0a8a77205181f8c7c35c912b6d8eec6a793b5984b863b0aff01acf66c871cfb3",
+      "holds": true,
+      "note": "Back to camera and small: dark hair, green wax coat over a dark collar, which is the scene 3 state. The face cannot be checked in this framing."
+    },
+    {
+      "kind": "lock",
+      "id": "lock_farm",
+      "image_ref": "locks/lock_farm.jpg",
+      "image_sha256": "70c7e6017eeb16ee0d997a7ba3cd2e848e8dc0b7e1fc61e73b5a2ae972cde4fe",
+      "holds": true,
+      "note": "Same house, slate roof, two chimneys, above old bare trees on a slope."
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_014",
+      "image_ref": "frames/round-1/shot_014.jpg",
+      "image_sha256": "a3df10e6f4b3645791dafd3932eb93a283c90ae9158ce4bdee75a11f5adbc3f6",
+      "holds": true,
+      "note": "House at the top left with one lit window, fires in the rows, flat smoke and frost in both."
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_011",
+      "image_ref": "frames/round-1/shot_011.jpg",
+      "image_sha256": "3115e88fb129500b07c361c1bbe524451a47d31112d26a21ccea788d565e3754",
+      "holds": true,
+      "note": "Not next to it in the cut; compared for the coat. Same brown coat on Tomas. The coat on Mara is greener here and has a hood."
+    }
+  ],
+  "verdict": "ACCEPT",
+  "confidence": "MEDIUM",
+  "working": [
+    "Tomas, on the left, bends to set his pot down. Mara, on the right, walks on with hers, further down the row. That is the action the shot asks for.",
+    "Mara wears a green wax coat, which the state table gives her from scene 3.",
+    "The pot lights Tomas from below. Smoke lies flat and frost is on the grass and the branches.",
+    "The house at the top left is lock_farm's: stone, slate roof, two chimneys, one window lit. The trees are old, bare and all different.",
+    "Tomas reads as the same man: heavy build, white hair and beard, the brown coat he took down in shot_011. His hands have correct fingers."
+  ],
+  "issues": [
+    {
+      "layer": "Series Lock",
+      "severity": "minor",
+      "note": "lock_look asks for one source of light and shallow focus. This frame is sharp from the grass at the bottom edge to the far hills, and an even blue light picks out frost on every branch. Beside the other frames it reads as a rendering.",
+      "fix_type": "post-level",
+      "fix": "Pull the blue ambient down so the pots are the light, soften the far hills and add grain to match the filmed shots."
+    },
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "The coat on Mara is mid green with a hood. The coat Tomas hands her in shot_011 is olive brown with a cord collar and no hood.",
+      "fix_type": "prompt-level",
+      "fix": "Describe the coat once in lock_mara's state, 'olive green wax coat, cord collar, no hood', and use the same words in both shots."
+    }
+  ]
+}

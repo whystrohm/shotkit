@@ -29,7 +29,7 @@ place. The examples use the repo path; after an install, swap `tools/` for
 `~/.claude/shotkit-tools/`.
 
 The installed tools find the skills in `~/.claude/skills/`, but they only look at the
-five shotkit skills. Other skills in that folder are never checked.
+seven shotkit skills. Other skills in that folder are never checked.
 
 `install.sh` also writes `~/.claude/shotkit-tools/VERSION`. Line 1 is the shotkit
 version from the repo's `VERSION` file. Line 2, when the install came from a git clone,
@@ -71,10 +71,10 @@ no validator, and the selftests are how that gets noticed.
 
 ### `validate_skills.py`
 
-Checks each of the five shotkit `SKILL.md` files has the required YAML frontmatter, a
+Checks each of the seven shotkit `SKILL.md` files has the required YAML frontmatter, a
 `name` that matches its directory and a substantive `description`. Other skills in the
 same folder are not checked. In a repo clone, a directory under `skills/` that is not one
-of the five is an error, because `install.sh` would skip it.
+of the seven is an error, because `install.sh` would skip it.
 
 ```bash
 tools/sk validate_skills.py
@@ -96,7 +96,7 @@ tools/sk validate_contracts.py --selftest
 
 ### `validate_schemas.py`
 
-Checks every `*.schema.json` file in the five shotkit skills is itself valid JSON Schema
+Checks every `*.schema.json` file in the seven shotkit skills is itself valid JSON Schema
 (Draft 2020-12) and carries `$id`, `title`, and `description`.
 
 ```bash
@@ -136,7 +136,7 @@ backticked form the tools read.
 tools/sk validate_brand_lock.py brand-packs/whystrohm.md
 tools/sk validate_brand_lock.py --require-configured brand-packs/whystrohm.md
 tools/sk validate_brand_lock.py --snapshot output/brand-lock.snapshot.md
-tools/sk validate_brand_lock.py --snapshots     # every snapshot in the six skills
+tools/sk validate_brand_lock.py --snapshots     # every snapshot in the seven skills
 tools/sk validate_brand_lock.py --selftest
 ```
 

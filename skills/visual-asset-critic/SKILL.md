@@ -92,9 +92,97 @@ Read `references/critique-rubric.md` for the full rubric. Quick version, check t
 3. **Shot Spec**, does framing/angle/composition match the spec?
 4. **Composition**, does it reserve space for on-screen text if applicable?
 5. **Technical**, skin texture, hands, eyes, anatomy, AI artifacts?
-6. **Continuity**, if previous shots in the series are available, does it match?
+6. **Continuity**, if previous shots in the series are available, does it match? In a
+   long piece this layer is not optional. See "Continuity in a long piece" below.
 
 For each layer, note: pass / soft fail / hard fail. The verdict aggregates these.
+
+#### Continuity in a long piece
+
+A plan with `scenes` and `locks` comes from `long-form-architect`. The viewer sees the
+same face forty times, so a frame is judged against the pictures it has to match, not
+only against its own shot spec. A frame can be a good picture and still fail.
+
+For a shot in a scene, a wrong person, place, prop or light is logged once, under
+Continuity. Layer 2 (Series Lock) is not run for those things on a scene shot. It still
+runs for a shot with no scene.
+
+Open each of these at full size beside the frame, one at a time:
+
+1. **The lock picture of every lock the shot names.** It is the file the lock's `image`
+   names, or else `locks/<lock id>.<ext>`. Is it the same person: the face, the hair,
+   the build, the clothes? Is a mark that sits on one side on the same side? Is the prop
+   the same object, the place the same room?
+2. **The scene's master**, when the shot has `derives_from`. Same light from the same
+   side, same room, same weather, and each person on the side and in the place the
+   scene's `who` gives them. A person does not change chairs between two shots. A shot
+   with no `derives_from` in a scene that has a master may list it as a neighbour.
+3. **The shots beside it in the cut that belong to the same scene**, when they have
+   frames. Do they join? A shot from another scene is not listed.
+4. **The state table.** A lock's `states` say what changes and from which scene. A ring
+   worn one scene early is a continuity break. When the frame shows the correct new
+   state, the lock entry holds and its note names the state. When the state is wrong,
+   the lock entry does not hold.
+
+Compare with the picture that stands now: the lock's current picture and the master's
+newest frame. `validate_provenance.py` fails an ACCEPT held against a replaced picture. A
+master that is itself REVISE is not a reference. Review its coverage after it is made
+again.
+
+The look lock is not listed under `compared_to`. When it has a picture, look at it
+beside the frame all the same.
+
+For each picture, answer one question: does it hold? "Holds" means a viewer would take it
+for the same person, place or thing. A small drift that holds is a `minor` Continuity
+issue. A break is `"holds": false` with a `major` issue, even when a grade, a crop or a
+flip would fix it. The rubric's rule that a hard fail a crop or a grade fully fixes is
+`minor` does not apply to Continuity. A break is `blocking` only when no fix can be named
+short of making the lock picture again. A `major` break makes the verdict REVISE. The
+issue names the lock and says what differs: "lock_tomas: the darn is on the right elbow,
+the lock picture has it on the left."
+
+Do not compare against a lock that has no picture yet. Say that you could not: in the
+markdown, and in the JSON as `"meta": {"not_compared": ["lock_tomas"]}`. No tool reads
+`meta.not_compared`. It is a note for the reader.
+
+Rules for the cases that come up:
+
+- **The picture is what you compare with, not the sentence.** If the lock's sentence
+  names a feature its picture does not show (a darned elbow that is not there), that is
+  a fault of the lock, not of the frame. Log it once as a `minor` Series Lock issue whose
+  fix is to make the lock picture again or change the sentence. This is the one Series
+  Lock issue a shot in a scene can carry. Do not fail frames for it.
+- **A scene with no master** is held to the scene's own `light`, `weather` and `who`.
+  A side named there ("from the right") is the side of the screen.
+- **A break between two frames belongs to one of them.** Put `"holds": false` on the
+  frame that departs from the lock or the master. The frame beside it gets
+  `"holds": true` and a note. Otherwise a good frame is sent back for its neighbour's
+  fault. The same goes for a frame that is right where its master is wrong: the lock
+  picture decides, the frame holds, and the note names the master as the one at fault.
+- **One cause is one issue.** A mirrored layout that breaks both the lock and the
+  master is one Continuity issue. Mark both entries as not holding, say what differs in
+  the `note` of each `compared_to` entry, and name both pictures in the issue. Counting
+  it twice can turn a REVISE into a REJECT.
+- **A detail the framing hides is not a fail.** A close shot of a face cannot show an
+  elbow. The lock entry holds, its `note` says what was hidden, and no issue is raised.
+- **A break the plan asks for.** If the shot's own description pulls a person out of
+  the place the scene gives them, the frame still fails, and the fix names the plan:
+  change the shot's description or add a shot of them moving.
+- **Neighbours are shots of the same scene.** They are the shots beside this one in the
+  cut that belong to its scene. A shot from another scene is not listed. Across a change
+  of scene only state and costume carry over. You may also list a frame of the same
+  scene that is not next to this one, or a lock the shot shows without naming it (a
+  window, a coat). Say why in the note.
+- **Part of a person is still that person.** A hand, a back, a shoulder is judged
+  against the lock picture on what can be seen. The same goes for a named person partly
+  out of frame where the framing explains it. The entry's note says what was in frame,
+  and no issue is raised for what was not.
+- **Words on a prop.** Letters that cannot be read, or are garbled, are a Technical
+  issue: `minor` on a still that stands in for a shot to be filmed, a hard fail on a
+  generated shot that will be in the piece where a viewer could tell. Readable words
+  that differ from the lock or the plan are a Continuity issue.
+- **In doubt about identity, REVISE.** Rule 5 does not apply here. If you cannot tell
+  whether it is the same person, place or prop, the entry does not hold.
 
 ### Step 3. Map issues to fixes
 
@@ -117,6 +205,9 @@ For every "not working" point, the critique must say what to do about it. Three 
 | REVISE | One or two layers hard-fail; clear fix path |
 | REJECT | Three+ layers fail or one critical layer (Brand Lock, Series Lock) hard-fails with no clear fix |
 
+This table is a summary. The verdict is derived from the severities by the gating rule in
+Step 6, and where the two differ the gating rule decides.
+
 ### Step 5. Confidence
 
 Be honest about uncertainty:
@@ -128,7 +219,7 @@ Be honest about uncertainty:
 | LOW | Only the image, intent is inferred; verdict is your best guess |
 
 HIGH is a factual claim about what you had, not a mood. `validate_critique.py`
-rejects a `1.1` critique that claims HIGH while `shot_id`, `brand_lock_ref`, or
+rejects a critique at `1.1` or later that claims HIGH while `shot_id`, `brand_lock_ref`, or
 `prompt_ref` is null, because that combination says the three inputs HIGH depends on were
 not there.
 
@@ -136,7 +227,8 @@ not there.
 
 After writing the markdown critique, **also** write
 `output/critiques/round-{N}/{shot_id}.critique.json` conforming to
-`templates/critique.schema.json` at version `1.1`. Same review, two surfaces. The markdown
+`templates/critique.schema.json` at version `1.1`, or `1.2` for a shot in a long piece
+(below). Same review, two surfaces. The markdown
 is for the human; the JSON is so a scripted QA loop (e.g. `visual-prompt-forge` revision
 mode) can act on the verdict without parsing prose.
 
@@ -178,6 +270,33 @@ your confidence to MEDIUM. Do not omit the key.
 The hashes are the point. Without `image_sha256`, a frame regenerated after this review
 still satisfies `image_ref`, and a stale ACCEPT sails through the gate attached to a file
 nobody looked at.
+
+**A shot in a long piece: version `1.2` and `compared_to`.** Record every picture you held
+the frame against, with its hash and your answer:
+
+```json
+"version": "1.2",
+"compared_to": [
+  { "kind": "lock",   "id": "lock_tomas", "image_ref": "locks/lock_tomas.png",
+    "image_sha256": "…", "holds": false, "note": "the darn is on the right elbow" },
+  { "kind": "master", "id": "shot_003",   "image_ref": "frames/round-2/shot_003.png",
+    "image_sha256": "…", "holds": true }
+]
+```
+
+`compared_to` is valid only in a `1.2` critique. `validate_critique.py` rejects it on
+`1.0` or `1.1`.
+
+`kind` is `lock`, `master` or `neighbour`. An entry with `"holds": false` needs a
+Continuity issue of `major` or `blocking` severity, so it can never sit beside ACCEPT.
+The hash matters for the same reason the frame's does: a lock picture is sometimes made
+again, and every ACCEPT given against the old one is then a verdict about a picture that
+is gone. A `lock` entry names the lock's current picture, and a `master` entry the
+master's newest frame. For a shot in a scene, `validate_provenance.py` fails an ACCEPT
+that skipped a lock with a picture on disk, that skipped the master its `derives_from`
+names when that master has a frame, that was held against a superseded lock picture or an
+old round of the master, or whose picture has changed since. A shot that names no locks,
+or a lock with no picture yet, owes no comparison.
 
 **Severity, assign one per issue.** This is the field the gate runs on, so map it from the layer rubric deterministically:
 
@@ -225,7 +344,8 @@ bug is to actually run it on the critiques you write, not only on the fixtures i
 Worked examples: `examples/critique.accept.json` and `examples/critique.revise.json` show
 the shape at version `1.0`, which is still valid and carries no provenance.
 `examples/worked-run/critiques/` shows version `1.1` with real hashes, two shots across two
-rounds.
+rounds. For version `1.2` with `compared_to`, see the reviews in
+`skills/long-form-architect/examples/the-orchard-three-scenes/critiques/`.
 
 ## Hard rules
 
@@ -248,6 +368,8 @@ Some failures (mangled hands, weird eye reflections, jewelry shimmer) are known 
 ### Rule 5. When in doubt, ACCEPT and recommend post
 
 Generation is one stage in a pipeline. If the image is 80% right and the gap is fixable in post, that's an ACCEPT with post notes. Don't send the user back to re-generate when an editor would handle it in 90 seconds.
+
+This rule does not apply to identity in a long piece. In doubt whether it is the same person, place or prop: REVISE.
 
 ## Reference
 

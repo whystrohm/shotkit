@@ -1,0 +1,502 @@
+{
+  "version": "1.3",
+  "project": {
+    "title": "The Orchard: the offer",
+    "duration_s": 78,
+    "aspect": "16:9",
+    "framework": "one-scene",
+    "form": "long",
+    "kind": "scene",
+    "lenses_mm": [
+      28,
+      40,
+      85
+    ]
+  },
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "series_lock": {
+    "character": "Mara, forty, navy city coat. Tomas, seventy, brown knitted jumper.",
+    "environment": "a stone farmhouse above a sloping orchard of old apple trees, late October",
+    "lighting": "one source of light in every scene, deep shadow on the side away from it",
+    "color_grade": "natural colour, true skin tones, cool blue dusk against one warm lamp or fire"
+  },
+  "scenes": [
+    {
+      "id": "scene_01",
+      "title": "The yard",
+      "section": "Arrive",
+      "place": "lock_farm",
+      "hour": "dusk",
+      "light": "the last light in the sky behind the house, from the right",
+      "weather": "clear and cold, breath shows",
+      "story_order": 1,
+      "who": [
+        {
+          "lock": "lock_mara",
+          "side": "left"
+        }
+      ],
+      "purpose": "She has come back, and she does not want to be here."
+    },
+    {
+      "id": "scene_02",
+      "title": "The offer",
+      "section": "The exchange",
+      "place": "lock_kitchen",
+      "hour": "dusk into dark",
+      "light": "the window on the left, blue and fading, and the green lamp on the table",
+      "story_order": 2,
+      "who": [
+        {
+          "lock": "lock_tomas",
+          "side": "left",
+          "where": "seated at the table"
+        },
+        {
+          "lock": "lock_mara",
+          "side": "right",
+          "where": "standing on the door side of the table"
+        }
+      ],
+      "purpose": "The sale is fair and he will not say no. The frost says it for him."
+    },
+    {
+      "id": "scene_03",
+      "title": "The rows",
+      "section": "Leave",
+      "place": "lock_farm",
+      "hour": "night",
+      "light": "small fires between the rows, from below",
+      "weather": "hard frost, smoke lying flat",
+      "story_order": 3,
+      "who": [
+        {
+          "lock": "lock_tomas",
+          "side": "left"
+        },
+        {
+          "lock": "lock_mara",
+          "side": "right"
+        }
+      ],
+      "purpose": "She picks up a fire pot. Nothing is decided, and everything is."
+    }
+  ],
+  "locks": [
+    {
+      "id": "lock_look",
+      "kind": "look",
+      "name": "The look",
+      "sentence": "Photographed on a working fruit farm in late October. 35mm film, spherical lenses used wide open, shallow focus. One source of light in every scene. Natural colour and true skin tones. Clothes are worn and practical. Nobody looks at the camera."
+    },
+    {
+      "id": "lock_mara",
+      "kind": "character",
+      "name": "Mara",
+      "sentence": "A woman of forty with short dark hair going grey at the temple, a navy city coat over a grey jumper, a thin silver chain, tired eyes.",
+      "states": [
+        {
+          "from_scene": "scene_03",
+          "state": "wears her father's spare green wax coat over the navy coat"
+        }
+      ]
+    },
+    {
+      "id": "lock_tomas",
+      "kind": "character",
+      "name": "Tomas",
+      "sentence": "A man of seventy, broad and slow, white stubble, a brown knitted jumper with a darned elbow, heavy hands with earth in the creases."
+    },
+    {
+      "id": "lock_farm",
+      "kind": "place",
+      "name": "The farm",
+      "sentence": "A stone farmhouse with a slate roof at the top of a sloping orchard: long rows of old apple trees, bare of leaves, grass between them, a rutted track."
+    },
+    {
+      "id": "lock_kitchen",
+      "kind": "place",
+      "name": "The kitchen",
+      "sentence": "A low farmhouse kitchen: a scrubbed pine table, a black range, one deep window on the left wall that looks down the valley, a single lamp with a green shade, coats on hooks by the door."
+    },
+    {
+      "id": "lock_letter",
+      "kind": "prop",
+      "name": "The offer",
+      "sentence": "One sheet of heavy cream paper, typed, with a small blue letterhead at the top left, lying open and flat on the pine table with two creases across it."
+    }
+  ],
+  "shots": [
+    {
+      "id": "shot_001",
+      "beat": "Arrive",
+      "start": 0.0,
+      "end": 6.0,
+      "framing": "EWS",
+      "angle": "eye-level",
+      "motion": "static",
+      "subject": "The farmhouse above its rows of bare trees. A car's headlights come slowly up the track and stop.",
+      "vo": null,
+      "rationale": "Shows the whole place once, so every later shot has somewhere to be.",
+      "source": {
+        "type": "missing",
+        "why": "to film on the farm",
+        "fill": "shoot"
+      },
+      "scene": "scene_01",
+      "setup": "establishing",
+      "lens_mm": 28,
+      "locks": [
+        "lock_farm"
+      ]
+    },
+    {
+      "id": "shot_002",
+      "beat": "Arrive",
+      "start": 6.0,
+      "end": 10.0,
+      "framing": "MS",
+      "angle": "eye-level",
+      "motion": "handheld",
+      "subject": "Mara gets out, looks down the rows for two breaths, and shuts the car door without looking at it.",
+      "vo": null,
+      "rationale": "She looks at the trees before the house. That is the film.",
+      "source": {
+        "type": "missing",
+        "why": "to film on the farm",
+        "fill": "shoot"
+      },
+      "scene": "scene_01",
+      "setup": "single",
+      "lens_mm": 40,
+      "locks": [
+        "lock_mara",
+        "lock_farm"
+      ]
+    },
+    {
+      "id": "shot_003",
+      "beat": "The exchange",
+      "start": 10.0,
+      "end": 18.0,
+      "framing": "WS",
+      "angle": "eye-level",
+      "motion": "static",
+      "subject": "Tomas sits at the table with the letter open in front of him. Mara comes in from the door on the right and stays standing.",
+      "vo": null,
+      "rationale": "The master. Him seated on the left, her standing on the right, the letter between them.",
+      "source": {
+        "type": "missing",
+        "why": "to film on the farm",
+        "fill": "shoot"
+      },
+      "scene": "scene_02",
+      "setup": "master",
+      "lens_mm": 28,
+      "locks": [
+        "lock_tomas",
+        "lock_mara",
+        "lock_kitchen",
+        "lock_letter"
+      ]
+    },
+    {
+      "id": "shot_004",
+      "beat": "The exchange",
+      "start": 18.0,
+      "end": 23.0,
+      "framing": "MCU",
+      "angle": "eye-level",
+      "motion": "static",
+      "depth_of_field": "shallow",
+      "subject": "Past Mara's shoulder onto Tomas. He does not look up from the letter until the last word.",
+      "vo": null,
+      "rationale": "First half of the pair. He speaks to the paper, not to her.",
+      "source": {
+        "type": "missing",
+        "why": "to film on the farm",
+        "fill": "shoot"
+      },
+      "scene": "scene_02",
+      "setup": "over-shoulder",
+      "lens_mm": 40,
+      "locks": [
+        "lock_tomas",
+        "lock_mara"
+      ],
+      "derives_from": "shot_003",
+      "speech": {
+        "speaker": "Tomas",
+        "line": "You read it, then.",
+        "on_camera": true
+      }
+    },
+    {
+      "id": "shot_005",
+      "beat": "The exchange",
+      "start": 23.0,
+      "end": 28.0,
+      "framing": "MCU",
+      "angle": "eye-level",
+      "motion": "static",
+      "depth_of_field": "shallow",
+      "subject": "Past Tomas's shoulder onto Mara. She answers quickly, as if she had the line ready in the car.",
+      "vo": null,
+      "rationale": "Second half of the pair.",
+      "source": {
+        "type": "missing",
+        "why": "to film on the farm",
+        "fill": "shoot"
+      },
+      "scene": "scene_02",
+      "setup": "over-shoulder",
+      "lens_mm": 40,
+      "locks": [
+        "lock_mara",
+        "lock_tomas"
+      ],
+      "derives_from": "shot_003",
+      "speech": {
+        "speaker": "Mara",
+        "line": "It's a fair price.",
+        "on_camera": true
+      }
+    },
+    {
+      "id": "shot_006",
+      "beat": "The exchange",
+      "start": 28.0,
+      "end": 31.0,
+      "framing": "ECU",
+      "angle": "high",
+      "motion": "static",
+      "depth_of_field": "shallow",
+      "subject": "The letter on the table. Tomas lays his hand flat on it and leaves it there.",
+      "vo": null,
+      "rationale": "The thing they are both not looking at.",
+      "source": {
+        "type": "missing",
+        "why": "to film on the farm",
+        "fill": "shoot"
+      },
+      "scene": "scene_02",
+      "setup": "insert",
+      "lens_mm": 85,
+      "locks": [
+        "lock_letter",
+        "lock_tomas"
+      ],
+      "derives_from": "shot_003"
+    },
+    {
+      "id": "shot_007",
+      "beat": "The exchange",
+      "start": 31.0,
+      "end": 37.0,
+      "framing": "CU",
+      "angle": "eye-level",
+      "motion": "static",
+      "depth_of_field": "shallow",
+      "subject": "Tomas, close. He looks at her for the first time.",
+      "vo": null,
+      "rationale": "The line the scene turns on gets the closest shot of him.",
+      "source": {
+        "type": "missing",
+        "why": "to film on the farm",
+        "fill": "shoot"
+      },
+      "scene": "scene_02",
+      "setup": "single",
+      "lens_mm": 85,
+      "locks": [
+        "lock_tomas"
+      ],
+      "derives_from": "shot_003",
+      "speech": {
+        "speaker": "Tomas",
+        "line": "Fair. Your mother planted the top rows.",
+        "on_camera": true
+      }
+    },
+    {
+      "id": "shot_008",
+      "beat": "The exchange",
+      "start": 37.0,
+      "end": 41.0,
+      "framing": "CU",
+      "angle": "eye-level",
+      "motion": "static",
+      "depth_of_field": "shallow",
+      "subject": "Mara, close. She takes it, says nothing, and turns her head to the window.",
+      "vo": null,
+      "rationale": "A listening face. The cut to the window follows her eyes.",
+      "source": {
+        "type": "missing",
+        "why": "to film on the farm",
+        "fill": "shoot"
+      },
+      "scene": "scene_02",
+      "setup": "reaction",
+      "lens_mm": 85,
+      "locks": [
+        "lock_mara"
+      ],
+      "derives_from": "shot_003"
+    },
+    {
+      "id": "shot_009",
+      "beat": "The exchange",
+      "start": 41.0,
+      "end": 48.0,
+      "framing": "EWS",
+      "angle": "high",
+      "motion": "static",
+      "subject": "Through the kitchen window: the valley in blue dark, and small fires being lit one after another between the rows of the farms below. Smoke lies flat.",
+      "vo": null,
+      "rationale": "What she sees. It is the only way to show what frost means here.",
+      "source": {
+        "type": "generate",
+        "why": "Needs a hard frost and fires lit across a whole valley on one night. It cannot be scheduled or made safe for a small crew.",
+        "model": "flux"
+      },
+      "scene": "scene_02",
+      "setup": "pov",
+      "lens_mm": 28,
+      "locks": []
+    },
+    {
+      "id": "shot_010",
+      "beat": "The exchange",
+      "start": 48.0,
+      "end": 54.0,
+      "framing": "CU",
+      "angle": "eye-level",
+      "motion": "static",
+      "depth_of_field": "shallow",
+      "subject": "Mara, still turned to the window, the fires small in the glass beside her face.",
+      "vo": null,
+      "rationale": "She says what she sees. It is not an answer to him, and it is.",
+      "source": {
+        "type": "missing",
+        "why": "to film on the farm",
+        "fill": "shoot"
+      },
+      "scene": "scene_02",
+      "setup": "single",
+      "lens_mm": 85,
+      "locks": [
+        "lock_mara"
+      ],
+      "derives_from": "shot_003",
+      "speech": {
+        "speaker": "Mara",
+        "line": "They're lighting the fires.",
+        "on_camera": true
+      }
+    },
+    {
+      "id": "shot_011",
+      "beat": "The exchange",
+      "start": 54.0,
+      "end": 62.0,
+      "framing": "MS",
+      "angle": "eye-level",
+      "motion": "static",
+      "subject": "Tomas stands, takes his coat from the hook by the door, then takes down a second coat and holds it out to her without turning round.",
+      "vo": null,
+      "rationale": "Back to both of them in one frame when someone moves.",
+      "source": {
+        "type": "missing",
+        "why": "to film on the farm",
+        "fill": "shoot"
+      },
+      "scene": "scene_02",
+      "setup": "two-shot",
+      "lens_mm": 40,
+      "locks": [
+        "lock_tomas",
+        "lock_mara",
+        "lock_kitchen"
+      ],
+      "derives_from": "shot_003",
+      "speech": {
+        "speaker": "Tomas",
+        "line": "Frost won't wait for a buyer.",
+        "on_camera": true
+      }
+    },
+    {
+      "id": "shot_012",
+      "beat": "The exchange",
+      "start": 62.0,
+      "end": 66.0,
+      "framing": "ECU",
+      "angle": "high",
+      "motion": "static",
+      "depth_of_field": "shallow",
+      "subject": "The letter alone on the table under the green lamp. The door bangs somewhere out of frame.",
+      "vo": null,
+      "rationale": "The offer is left where it lay. Nobody refused it.",
+      "source": {
+        "type": "missing",
+        "why": "to film on the farm",
+        "fill": "shoot"
+      },
+      "scene": "scene_02",
+      "setup": "insert",
+      "lens_mm": 85,
+      "locks": [
+        "lock_letter"
+      ],
+      "derives_from": "shot_003"
+    },
+    {
+      "id": "shot_013",
+      "beat": "Leave",
+      "start": 66.0,
+      "end": 74.0,
+      "framing": "WS",
+      "angle": "eye-level",
+      "motion": "handheld",
+      "subject": "The two of them walk down between two rows, each carrying a lit fire pot. He sets his down. She walks on four more trees and sets hers down.",
+      "vo": null,
+      "rationale": "She goes further than he does. Fire near old trees at night needs a crew and a permit, so it is generated from their lock pictures.",
+      "source": {
+        "type": "generate",
+        "why": "Needs a hard frost and fires lit across a whole valley on one night. It cannot be scheduled or made safe for a small crew.",
+        "model": "flux"
+      },
+      "scene": "scene_03",
+      "setup": "master",
+      "lens_mm": 28,
+      "locks": [
+        "lock_tomas",
+        "lock_mara",
+        "lock_farm"
+      ]
+    },
+    {
+      "id": "shot_014",
+      "beat": "Leave",
+      "start": 74.0,
+      "end": 78.0,
+      "framing": "EWS",
+      "angle": "high",
+      "motion": "static",
+      "subject": "The whole valley from above: a hundred small fires in rows, and two more at the top of the slope.",
+      "vo": null,
+      "rationale": "Ends where it began, on the place, changed.",
+      "source": {
+        "type": "generate",
+        "why": "Needs a hard frost and fires lit across a whole valley on one night. It cannot be scheduled or made safe for a small crew.",
+        "model": "flux"
+      },
+      "scene": "scene_03",
+      "setup": "establishing",
+      "lens_mm": 28,
+      "locks": [
+        "lock_farm"
+      ]
+    }
+  ]
+}

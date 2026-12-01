@@ -63,6 +63,8 @@ ul, ol { list-style: none; }
 .next p { color: var(--mut); font-size: 13px; }
 .say { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 8px 8px 8px 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); font: 400 12px/1.45 var(--mono); }
 .say span { flex: 1; min-width: 0; }
+.also { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.also .say { margin-top: 8px; }
 .say em { font-style: normal; color: var(--acc); margin-right: 6px; }
 
 /* Stats */
@@ -130,6 +132,28 @@ body[data-quiet] .meter i { transition: none; }
 .card--opt { border-style: dashed; }
 .tag--flag { color: #211400; background: var(--revise); border-color: var(--revise); padding: 0 6px; }
 .srcb .why b, .srcb .flag b { color: var(--ink); font-weight: 600; } .srcb .flag b { color: var(--revise); }
+.card__cam { margin: -3px 11px 7px; color: var(--dim); font: 500 10.5px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.card__line { margin: -4px 11px 12px; padding-left: 9px; border-left: 2px solid var(--acc); font-size: 12.5px; line-height: 1.45; }
+.card__line b { display: block; margin-bottom: 2px; color: var(--mut); font: 600 10.5px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.card__line i { display: block; margin-top: 3px; font: 500 10.5px/1.2 var(--mono); font-style: normal; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+.scene { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; align-items: baseline; margin-top: 14px; padding: 14px 2px 4px; border-top: 1px solid var(--line2); }
+.scene:first-child { margin-top: 0; border-top: 0; padding-top: 2px; }
+.scene__n { grid-row: span 3; font: 600 11px/1.2 var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--acc); }
+.scene__t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.scene__t b { font: 620 16px/1.25 var(--sans); letter-spacing: -.01em; }
+.scene__t span { color: var(--dim); font: 400 11.5px/1.3 var(--mono); }
+.scene__d { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--ink); font-size: 12.5px; line-height: 1.45; }
+.scene__d small { margin-right: 6px; color: var(--dim); font: 500 10.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.scene p { color: var(--mut); font-size: 12.5px; line-height: 1.45; }
+.locks { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.lock { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r); background: var(--p1); overflow: hidden; }
+.lock__pic { aspect-ratio: 16 / 9; background: #050607; display: grid; place-items: center; overflow: hidden; }
+.lock__pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lock__pic span { color: var(--dim); font: 500 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.lock__txt { padding: 13px 15px 15px; }
+.lock__txt b { display: block; margin: 8px 0 5px; font: 620 14px/1.25 var(--sans); }
+.lock__txt p { color: var(--mut); font-size: 12.5px; line-height: 1.5; }
+.lock__state { margin-top: 6px; padding-left: 9px; border-left: 2px solid var(--line2); }
 .card__sub { margin: 0 11px 12px; color: var(--mut); font-size: 12.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* Frame */
@@ -219,6 +243,14 @@ body[data-safe="on"] .safe, body[data-safe-peek] .frame[data-moving] .safe { dis
 .field[data-pos="center"] { background: radial-gradient(75% 34% at 50% 50%, rgba(var(--f), .42), transparent 100%); }
 .field[data-pos="left-third"] { background: linear-gradient(90deg, rgba(var(--f), .5), rgba(var(--f), .2) 34%, transparent 58%); }
 .field[data-pos="right-third"] { background: linear-gradient(270deg, rgba(var(--f), .5), rgba(var(--f), .2) 34%, transparent 58%); }
+.frame > .draw { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .35s; }
+body[data-draw="on"] .frame > .draw { opacity: 1; }
+body[data-draw="on"] .frame > .draw ~ .field, body[data-draw="on"] .frame > .draw ~ .ovg { opacity: 0; }
+.scenebar { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px var(--gut) 0; }
+.scenebar a { display: inline-flex; align-items: baseline; gap: 7px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--p1); color: var(--ink); text-decoration: none; font-size: 12.5px; line-height: 1; }
+.scenebar a:hover { border-color: var(--line2); }
+.scenebar a b { color: var(--acc); font: 600 10.5px/1 var(--mono); letter-spacing: .08em; }
+.scenebar a small { color: var(--dim); font: 400 11px/1 var(--mono); }
 body[data-text="off"] .field { opacity: 0; }
 body[data-text="off"] .ovg { opacity: 0; }
 .tag { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 21px; padding: 0 8px; border-radius: 5px; background: var(--p2); font: 600 11px/1 var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
@@ -366,6 +398,11 @@ body[data-drag] .dropz { border-color: var(--acc); background: rgba(255,90,43,.1
 .crit__h { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: var(--p2); font: 500 11px/1 var(--mono); color: var(--mut); }
 .crit__h .st { font-weight: 600; letter-spacing: .08em; }
 .crit__h span:last-child { margin-left: auto; }
+.crit__cmp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 9px 12px 0; }
+.crit__cmp b { font: 500 11px/1 var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--mut); margin-right: 2px; }
+.crit__cmp span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; line-height: 1; }
+.crit__cmp span i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
+.crit__cmp span small { color: var(--mut); font-size: 11px; }
 .crit ul { padding: 4px 12px 10px; }
 .crit li { padding: 9px 0 0; font-size: 13px; line-height: 1.5; }
 .crit li small { display: block; margin-bottom: 3px; font: 500 11px/1 var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--c, var(--mut)); }
@@ -424,7 +461,7 @@ html[data-still] .ovg, html[data-still] .field { transition: none; }
 html[data-still="text"] .frame, html[data-still="field"] .frame { background: transparent; }
 html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-still="field"] .frame img, html[data-still="field"] .ovg { display: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
-@media print { .bar, .tools, .panel, .scrim, .toast, .next .say { display: none !important; } html { background: #fff; color: #111; } }
+@media print { .bar, .tools, .panel, .scrim, .toast, .next .say, .next .also { display: none !important; } html { background: #fff; color: #111; } }
 </style>
 </head>
 <body>
@@ -449,7 +486,8 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     revise: { label: "Revise",       color: "var(--revise)" },
     accept: { label: "Accepted",     color: "var(--accept)" },
     missing:  { label: "Missing",           color: "var(--miss)" },
-    optional: { label: "Optional, not run", color: "var(--wait)" }
+    optional: { label: "Optional, not run", color: "var(--wait)" },
+    shoot:    { label: "To film",           color: "var(--miss)" }
   };
   var ICON = {
     copy: "M5 5V3.5A1.5 1.5 0 0 1 6.5 2h6A1.5 1.5 0 0 1 14 3.5v6a1.5 1.5 0 0 1-1.5 1.5H11M3.5 5h6A1.5 1.5 0 0 1 11 6.5v6A1.5 1.5 0 0 1 9.5 14h-6A1.5 1.5 0 0 1 2 12.5v-6A1.5 1.5 0 0 1 3.5 5Z",
@@ -561,7 +599,10 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     opts = opts || {};
     var box = el("div", { class: "frame", "data-tall": ratio < 0.8 ? true : null });
     var clip = !f && s.clips && s.clips.length ? s.clips[s.clips.length - 1] : null;
-    if (f) box.appendChild(el("img", { src: f.src, alt: s.id + ", " + s.beat + ", round " + f.round, loading: opts.eager ? "eager" : "lazy", decoding: "async" }));
+    if (f) {
+      box.appendChild(el("img", { src: f.src, alt: s.id + ", " + s.beat + ", round " + f.round, loading: opts.eager ? "eager" : "lazy", decoding: "async" }));
+      if (s.drawing && typeof ShotSketch !== "undefined") { var dr = sketchNode(s.drawing); dr.classList.add("draw"); box.appendChild(dr); }
+    }
     else if (s.sketch && typeof ShotSketch !== "undefined") { box.setAttribute("data-empty", ""); box.appendChild(sketchNode(s.sketch)); }
     else { box.setAttribute("data-empty", ""); box.appendChild(el("div", { class: "ph" }, el("b", { text: s.n }), el("span", { text: [s.framing, s.angle, s.motion].filter(Boolean).join(" · ") }))); }
     // A clip with no still of its own shows its first picture.
@@ -664,7 +705,7 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     if (!s.source) return null;
     if (s.source.type === "design") return el("span", { class: "tag tag--r", title: "Drawn in code from the brand lock. No model was used, and the same card draws the same picture.", text: "Designed" });
     if (s.source.type === "own") return el("span", { class: "tag tag--r", title: "Your own media" + (s.source.media ? ", " + s.source.media : ""), text: "Yours" });
-    if (s.source.type === "missing") return el("span", { class: "tag tag--r", title: s.source.why || "Not in your media", text: "Shoot it" });
+    if (s.source.type === "missing") return s.status === "shoot" ? null : el("span", { class: "tag tag--r", title: s.source.why || "Not in your media", text: "Shoot it" });
     var q = s.source.quote;
     if (s.optional && !s.frames.length && !(s.clips && s.clips.length)) return el("span", { class: "tag tag--r", title: s.source.why || "", text: q && q.usd != null ? "Not run · quoted $" + q.usd.toFixed(2) : "Not run" });
     return el("span", { class: "tag tag--r", title: s.source.why || "A gap to fill with a generator", text: s.source.start && s.source.end ? "Bridge" : s.frames.length ? "Made" : "To make" });
@@ -691,6 +732,10 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
         weighed.length ? el("p", { text: "Also weighed: " + weighed.map(function (w) { return w.id + " " + w.name; }).join(", ") + "." }) : null,
         m && m.note ? el("p", { text: m.note }) : null, flags);
     }
+    // in a long piece a shot to film is planned that way, and may carry a still that stands in for it
+    if (src.type === "missing" && s.scene) return el("div", { class: "srcb", style: "--c:var(--miss)" }, el("div", { class: "lab" }, el("i"), "To film"),
+      src.why ? el("div", { text: src.why }) : null,
+      el("p", { text: s.frames && s.frames.length ? "This shot will be filmed. The picture here stands in for it, so the crew sees the frame before the shoot." : "This shot will be filmed. Nothing is generated for it." }));
     if (src.type === "missing") return el("div", { class: "srcb", style: "--c:var(--miss)" }, el("div", { class: "lab" }, el("i"), "Missing from your media"),
       src.why ? el("div", { text: src.why }) : null, el("p", { text: "Shoot it and plan again. It is not in the cut, and nothing is generated for it." }));
     var bridge = src.start && src.end, q = src.quote;
@@ -791,12 +836,18 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
   }
 
   // ---------- page ----------
-  var counts = { plan: 0, frame: 0, check: 0, revise: 0, accept: 0, missing: 0, optional: 0 };
+  var counts = { plan: 0, frame: 0, check: 0, revise: 0, accept: 0, missing: 0, optional: 0, shoot: 0 };
   D.shots.forEach(function (s) { counts[s.status]++; });
   // missing and optional shots are listed, never counted as the work of the cut
-  var core = D.shots.filter(function (s) { return s.status !== "missing" && s.status !== "optional"; });
+  var core = D.shots.filter(function (s) { return s.status !== "missing" && s.status !== "optional" && s.status !== "shoot"; });
   var total = core.length || 1;
-  var prompted = core.length - counts.plan, framed = core.filter(function (s) { return s.frames.length; }).length;
+  // a picture that arrived with no prompt on record (made outside Shotkit, or a still standing in
+  // for a shot to film) is framed, not prompted
+  var unprompted = core.filter(function (s) {
+    var t = (s.source || {}).type;
+    return s.status !== "plan" && s.frames.length && !Object.keys(s.prompts || {}).length && t !== "own" && t !== "design";
+  }).length;
+  var prompted = core.length - counts.plan - unprompted, framed = core.filter(function (s) { return s.frames.length; }).length;
   var checked = core.filter(function (s) { return s.critiques.length; }).length;
 
   function stat(label, n, color) {
@@ -846,6 +897,27 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     return pop;
   }
 
+  // A piece that cuts between scenes comes back to a scene. The first head carries the
+  // id and the scene's totals. A later one says how many shots follow here.
+  function sceneHead(sc, back) {
+    var who = (sc.who || []).map(function (w) { return w.name + (w.side ? " " + w.side : "") + (w.where ? " (" + w.where + ")" : ""); }).join(", ");
+    if (back) return el("div", { class: "scene" },
+      el("div", { class: "scene__n", text: "Scene " + String(+sc.n || sc.n) }),
+      el("div", { class: "scene__t" }, el("b", { text: sc.title }),
+        el("span", { text: "back to this scene · " + back + (back === 1 ? " shot" : " shots") })));
+    return el("div", { class: "scene", id: sc.id },
+      el("div", { class: "scene__n", text: "Scene " + String(+sc.n || sc.n) }),
+      el("div", { class: "scene__t" }, el("b", { text: sc.title }),
+        el("span", { text: [sc.section, sc.shots.length + (sc.shots.length === 1 ? " shot" : " shots"), fmt(sc.seconds) + "s"].filter(Boolean).join(" · ") })),
+      el("div", { class: "scene__d" },
+        [["Hour", sc.hour], ["Light", sc.light], ["Weather", sc.weather], ["Place", sc.place], ["Who", who]].filter(function (x) { return x[1]; }).map(function (x) { return el("span", null, el("small", { text: x[0] }), x[1]); })),
+      sc.purpose ? el("p", { text: sc.purpose }) : null);
+  }
+  function sceneLine(s) {
+    var sc = (D.scenes || []).filter(function (x) { return x.id === s.scene; })[0];
+    return sc ? "Scene " + String(+sc.n || sc.n) + ", " + sc.title + ": " + [sc.hour, sc.light].filter(Boolean).join(", ") + "." : "";
+  }
+
   function build() {
     var bar = el("header", { class: "bar" },
       el("div", { class: "mark" }, el("i"), "Shotkit", el("span", { text: "board" })),
@@ -858,7 +930,11 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
 
     var n = D.next;
     var next = el("aside", { class: "next" }, el("div", { class: "lab", text: "Next step" }), el("h2", { text: n.title }), el("p", { text: n.body }),
-      n.say ? el("div", { class: "say" }, el("span", null, el("em", { text: ">" }), n.say), copyBtn("Copy", function () { return n.say; }, "btn--sm", "Copied. Paste it into Claude.")) : null);
+      n.say ? el("div", { class: "say" }, el("span", null, el("em", { text: ">" }), n.say), copyBtn("Copy", function () { return n.say; }, "btn--sm", "Copied. Paste it into Claude.")) : null,
+      (n.also || []).map(function (a) {
+        return el("div", { class: "also" }, el("p", { text: a.label }),
+          el("div", { class: "say" }, el("span", null, el("em", { text: ">" }), a.say), copyBtn("Copy", function () { return a.say; }, "btn--sm", "Copied. Paste it into Claude.")));
+      }));
 
     var head = el("section", { class: "head" },
       el("div", null,
@@ -869,7 +945,9 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
           D.shots.length ? el("span", null, el("b", { text: D.project.aspect }), " aspect") : null,
           el("span", null, el("b", { text: String(D.shots.length) }), " shots"),
           D.media.items.length ? el("span", null, el("b", { text: String(D.media.items.length) }), " of your own files") : null,
-          D.project.framework ? el("span", null, el("b", { text: D.project.framework }), " framework") : null,
+          (D.scenes || []).length ? el("span", null, el("b", { text: String(D.scenes.length) }), D.scenes.length === 1 ? " scene" : " scenes") : null,
+          D.project.kind ? el("span", null, el("b", { text: D.project.kind }), " form") : D.project.framework ? el("span", null, el("b", { text: D.project.framework }), " framework") : null,
+          (D.project.lenses_mm || []).length ? el("span", null, el("b", { text: D.project.lenses_mm.join(", ") + " mm" }), " lenses") : null,
           D.shots.length ? el("span", null, "run ", el("b", { text: D.run.id })) : null),
         (D.approvals || []).length ? el("div", { class: "facts" }, D.approvals.map(function (a) {
           return el("span", { title: a.note || "" }, el("b", { text: a.holds ? "Approved" : "Approval no longer holds" }),
@@ -902,23 +980,52 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
       var on = textSw.getAttribute("aria-pressed") !== "true"; textSw.setAttribute("aria-pressed", String(on)); document.body.setAttribute("data-text", on ? "on" : "off"); } }, el("i"), "Text on frames");
     var safeSw = el("button", { class: "sw", type: "button", "aria-pressed": "false", title: ratio < 0.8 ? "The parts of a vertical video an app covers with its own buttons" : "The margin a title should stay inside", onclick: function () {
       var on = safeSw.getAttribute("aria-pressed") !== "true"; safeSw.setAttribute("aria-pressed", String(on)); document.body.setAttribute("data-safe", on ? "on" : "off"); } }, el("i"), "Safe zones");
-    app.appendChild(el("div", { class: "tools" }, el("h2", { text: "Shots" }), chips, el("div", { class: "sws" }, safeSw, textSw)));
+    var drawSw = D.shots.some(function (s) { return s.drawing; }) ? el("button", { class: "sw", type: "button", "aria-pressed": "false", title: "Show each shot as the drawing it was planned as", onclick: function () {
+      var on = drawSw.getAttribute("aria-pressed") !== "true"; drawSw.setAttribute("aria-pressed", String(on)); document.body.setAttribute("data-draw", on ? "on" : "off"); } }, el("i"), "Drawings") : null;
+    app.appendChild(el("div", { class: "tools" }, el("h2", { text: "Shots" }), chips, el("div", { class: "sws" }, drawSw, safeSw, textSw)));
+    if ((D.scenes || []).length > 1) app.appendChild(el("nav", { class: "scenebar", "aria-label": "Scenes" }, D.scenes.map(function (sc) {
+      return el("a", { href: "#" + sc.id }, el("b", { text: String(+sc.n || sc.n) }), sc.title, el("small", { text: sc.shots.length + " · " + fmt(sc.seconds) + "s" })); })));
 
     var sheet = el("section", { class: "sheet", id: "sheet", style: "--min:" + (ratio < 0.8 ? 190 : ratio < 1.2 ? 230 : 300) + "px" });
+    var sceneOf = {}; (D.scenes || []).forEach(function (sc) { sceneOf[sc.id] = sc; });
+    var lastScene = null, headed = {};
     D.shots.forEach(function (s, i) {
-      var card = el("button", { class: "card", type: "button", id: s.id, style: "--i:" + i, "aria-label": "Open " + s.id + ", " + s.beat, onclick: function () { open(s.id); } },
+      if (s.scene && s.scene !== lastScene && sceneOf[s.scene]) {
+        var run = 0;
+        for (var j = i; j < D.shots.length && (!D.shots[j].scene || D.shots[j].scene === s.scene); j++) { if (D.shots[j].scene) run++; }
+        sheet.appendChild(sceneHead(sceneOf[s.scene], headed[s.scene] ? run : 0));
+        headed[s.scene] = true;
+      }
+      lastScene = s.scene || lastScene;
+      var card = el("button", { class: "card", type: "button", id: s.id, style: "--i:" + Math.min(i, 24), "aria-label": "Open " + s.id + ", " + s.beat, onclick: function () { open(s.id); } },
         frameNode(s, s.frames[s.frames.length - 1]),
         el("div", { class: "card__state" }, el("span", { class: "tag", style: "--c:" + STATUS[s.status].color }, el("i"), STATUS[s.status].label),
           s.frames.length > 1 ? el("span", { class: "tag tag--r", title: "Round " + s.frames[s.frames.length - 1].round, text: "R" + s.frames[s.frames.length - 1].round }) : null,
           s.clips && s.clips.length ? el("span", { class: "tag tag--r", title: "This shot has a clip", text: "Clip" }) : null,
           srcTag(s), flagTags(s)),
         el("div", { class: "card__meta" }, el("b", { text: s.n }), el("span", { text: s.beat || "" }), el("time", { text: s.end > s.start ? fmt(s.start) + " to " + fmt(s.end) + "s" : "not in the cut" })),
-        s.source && s.source.type === "own" && s.source.why ? el("div", { class: "card__why", text: s.source.why }) : el("div", { class: "card__sub", text: s.subject || "" }));
+        s.setup || s.lens_mm ? el("div", { class: "card__cam", text: [s.setup, s.framing, s.lens_mm ? s.lens_mm + " mm" : null].filter(Boolean).join(" · ") }) : null,
+        s.source && s.source.type === "own" && s.source.why ? el("div", { class: "card__why", text: s.source.why }) : el("div", { class: "card__sub", text: s.subject || "" }),
+        s.speech ? el("div", { class: "card__line", title: s.speech.on_camera ? "Spoken on camera: the mouth has to match" : "Heard over the picture" },
+          el("b", { text: s.speech.speaker }), "\u201c" + s.speech.line + "\u201d", s.speech.on_camera ? el("i", { text: "on camera" }) : null) : null);
       if (s.status === "missing" || s.status === "optional") card.classList.add("card--opt");
       cards[s.id] = card; sheet.appendChild(card);
     });
     app.appendChild(sheet);
     var mine = mediaSection(); if (mine) app.appendChild(mine);
+
+    if ((D.locks || []).length) {
+      var withPic = D.locks.filter(function (k) { return k.kind !== "look" && k.picture; }).length, need = D.locks.filter(function (k) { return k.kind !== "look"; }).length;
+      app.appendChild(el("section", { class: "sec", id: "locks" }, el("h2", null, "Locks", el("small", { text: "what must not change · " + withPic + " of " + need + " have a picture" })),
+        el("div", { class: "locks" }, D.locks.map(function (k) {
+          return el("article", { class: "lock" },
+            k.kind === "look" ? null : el("div", { class: "lock__pic" }, k.picture ? el("img", { src: k.picture.src, alt: k.name, loading: "lazy" }) : el("span", { text: "No picture yet" })),
+            el("div", { class: "lock__txt" },
+              el("div", { class: "lab", text: (k.kind || "lock") + (k.shots.length ? " · in " + k.shots.length + (k.shots.length === 1 ? " shot" : " shots") : "") }),
+              el("b", { text: k.name }), el("p", { text: k.sentence || "" }),
+              (k.states || []).map(function (st) { return el("p", { class: "lock__state", text: "From " + ((sceneOf[st.from_scene] || {}).title || st.from_scene) + ": " + st.state }); })));
+        }))));
+    }
 
     var L = D.series_lock;
     app.appendChild(el("section", { class: "sec" }, el("h2", null, "Series lock", el("small", { text: "true for every shot" })),
@@ -1087,8 +1194,11 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     var pd = el("div", { class: "pd" });
     var sb = sourceBlock(s); if (sb) pd.appendChild(el("div", { class: "blk" }, sb));
     pd.appendChild(el("div", { class: "blk" },
-      el("div", { class: "spec" }, [["Framing", s.framing], ["Angle", s.angle], ["Motion", s.motion], ["DOF", s.depth_of_field]].filter(function (x) { return x[1]; }).map(function (x) { return el("span", null, el("small", { text: x[0] }), x[1]); })),
+      el("div", { class: "spec" }, [["Setup", s.setup], ["Framing", s.framing], ["Lens", s.lens_mm ? s.lens_mm + " mm" : null], ["Angle", s.angle], ["Motion", s.motion], ["DOF", s.depth_of_field]].filter(function (x) { return x[1]; }).map(function (x) { return el("span", null, el("small", { text: x[0] }), x[1]); })),
+      s.scene ? el("p", { class: "why", text: sceneLine(s) }) : null,
       el("p", { class: "lead", text: s.subject || "" }),
+      s.speech ? el("p", { class: "quote", text: s.speech.speaker + (s.speech.on_camera ? ", on camera: " : ", heard over the picture: ") + s.speech.line }) : null,
+      (s.locks || []).length ? el("p", { class: "why", text: "Must match: " + s.locks.map(function (id) { var k = (D.locks || []).filter(function (x) { return x.id === id; })[0]; return k ? k.name : id; }).join(", ") + (s.derives_from ? ". Made as an edit of " + s.derives_from + "." : ".") }) : null,
       s.vo ? el("p", { class: "quote", text: s.vo }) : null,
       s.rationale ? el("p", { class: "why", text: "Why this shot: " + s.rationale }) : null));
 
@@ -1099,7 +1209,7 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     // prompts
     var pb = el("div", { class: "blk" }), cp2 = currentPrompt(s);
     pb.appendChild(el("h3", null, el("span", { class: "lab", text: "Prompts" })));
-    if (!cp2) pb.appendChild(el("p", { class: "empty", text: s.source && s.source.type === "design" ? "No prompt. This frame was drawn in code from the brand lock." : s.source && s.source.type === "own" ? "No prompt. This shot is on your own media, so nothing was generated." : "No prompt yet. Ask Claude to write prompts for the generator you use." }));
+    if (!cp2) pb.appendChild(el("p", { class: "empty", text: s.source && s.source.type === "design" ? "No prompt. This frame was drawn in code from the brand lock." : s.source && s.source.type === "own" ? "No prompt. This shot is on your own media, so nothing was generated." : s.frames.length ? "No prompt on record. This picture was made without a prompt file in the run." : "No prompt yet. Ask Claude to write prompts for the generator you use." }));
     else {
       var tabs = el("div", { class: "tabs", role: "tablist" }), body = el("div");
       Object.keys(s.prompts).forEach(function (g) {
@@ -1117,6 +1227,21 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     }
     pd.appendChild(pb);
 
+    // a long piece: what the frame was held against, and whether each one holds
+    function comparedRow(c) {
+      if (!c.compared || !c.compared.length) return null;
+      var row = el("div", { class: "crit__cmp" }, el("b", { text: "Held against" }));
+      c.compared.forEach(function (x) {
+        var label = x.kind === "master" ? "master, " + x.name : x.kind === "neighbour" ? x.name : x.name;
+        var chip = el("span", { style: "--c:" + (x.holds ? "var(--accept)" : "var(--revise)"), title: x.note || "" },
+          el("i"), label + (x.holds ? "" : ": does not hold"));
+        if (x.changed === true) chip.appendChild(el("small", { text: "picture changed since" }));
+        if (x.changed === "missing") chip.appendChild(el("small", { text: "picture is missing" }));
+        row.appendChild(chip);
+      });
+      return row;
+    }
+
     // critiques, newest first
     var cb = el("div", { class: "blk" });
     cb.appendChild(el("h3", null, el("span", { class: "lab", text: "Checks" })));
@@ -1130,6 +1255,7 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
       cb.appendChild(el("div", { class: "crit" },
         el("div", { class: "crit__h" }, el("span", { class: "st", style: "--c:" + color }, el("i"), c.verdict || "NO VERDICT"), el("span", { text: "Round " + c.round + (c.confidence ? " · " + String(c.confidence).toLowerCase() + " confidence" : "") }),
           el("span", { text: c.image_ok === false ? "frame changed since this check" : c.image_ok === "missing" ? "reviewed file not in this folder" : (c.generator ? genName(c.generator) : "") })),
+        comparedRow(c),
         items.length ? el("ul", null, items) : null));
     });
     pd.appendChild(cb);

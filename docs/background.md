@@ -132,9 +132,9 @@ For the operated version of the full pipeline, see [whystrohm.com](https://whyst
 
 ## Compatibility
 
-- **Claude.ai** (web, mobile, desktop). All six skills via `.skill` zip uploads. See [`docs/claude-ai-workflow.md`](./claude-ai-workflow.md).
+- **Claude.ai** (web, mobile, desktop). All seven skills via `.skill` zip uploads. See [`docs/claude-ai-workflow.md`](./claude-ai-workflow.md).
 - **Claude Code** (CLI). Primary target. Drop the repo and run `./install.sh`. See [`docs/claude-code-workflow.md`](./claude-code-workflow.md).
-- **Claude API**. All six skills via Skills API.
+- **Claude API**. All seven skills via Skills API.
 - **Other agents** that support the SKILL.md open standard (Codex, Cursor, Gemini CLI, Antigravity, Windsurf) should work, not officially tested.
 
 Built for current Claude models (Opus, Sonnet).

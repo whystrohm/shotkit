@@ -1,0 +1,69 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 1,
+  "created_at": "2026-12-01T13:15:53Z",
+  "shot_id": "shot_006",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-1/shot_006.jpg",
+  "image_sha256": "75c5f19fa56ced109ae711904bc686378cefb6bf8028afe443ad55c835920474",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_letter",
+      "image_ref": "locks/superseded/lock_letter.jpg",
+      "image_sha256": "7a2a96989a810b401efb0f5ec57ebb9402f93cc849e249ecfce8abf0abb167ff",
+      "holds": true,
+      "note": "Same cream paper, same blue letterhead, on the left. Two panels and no typing here; three panels with typing in the lock picture."
+    },
+    {
+      "kind": "lock",
+      "id": "lock_tomas",
+      "image_ref": "locks/superseded/lock_tomas.jpg",
+      "image_sha256": "760966b7457815c871544a1b3aaf5ce68aef115b1a93cda0fb2435b3d4af1425",
+      "holds": true,
+      "note": "Same heavy hand with earth in the creases, same brown knit cuff. The elbow is out of frame."
+    },
+    {
+      "kind": "master",
+      "id": "shot_003",
+      "image_ref": "frames/round-1/shot_003.jpg",
+      "image_sha256": "cb9f65a5ae23378dc995c55e34e39498e30b30b36fefe0a632ddba9b3d079db2",
+      "holds": true,
+      "note": "Lamp on the same side, hand comes in from his side of the table. Table darker and shade cleaner than the master."
+    }
+  ],
+  "verdict": "ACCEPT",
+  "confidence": "MEDIUM",
+  "working": [
+    "The hand is his: heavy, lined, earth in the creases and round the nails, correct fingers and joints, laid flat on the paper.",
+    "The brown knitted cuff matches the jumper in the lock picture and the master.",
+    "Cream paper with creases and a small blue letterhead of a tree, a tower and a low building at the left of the sheet, the mark the lock picture has.",
+    "High angle, tight, shallow focus. The green shade is at the top left, the side the lamp is on in the master."
+  ],
+  "issues": [
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "lock_letter: the sheet shows as two panels with no typed lines anywhere. The lock picture and the master show three panels with typed lines in the middle one. The letterhead sits at the bottom of its panel here and at the top of the sheet in the lock picture. Same paper and same mark on the same side, so it holds.",
+      "fix_type": "prompt-level",
+      "fix": "No change for this alone. If the frame is made again: three panels, typed lines showing beside his hand, letterhead in the top left corner of the sheet."
+    },
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "Against shot_003: the table here is dark and smooth, about a third of the master's level beside the letter although the lamp is right above it. The shade is clean glossy green; the master's shade is chipped enamel with rust.",
+      "fix_type": "post-level",
+      "fix": "Lift and warm the table to the master's level. The shade edge is small and soft: leave it, or paint in chips."
+    }
+  ]
+}

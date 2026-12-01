@@ -1,0 +1,61 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 1,
+  "created_at": "2026-12-01T13:15:53Z",
+  "shot_id": "shot_014",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-1/shot_014.jpg",
+  "image_sha256": "a3df10e6f4b3645791dafd3932eb93a283c90ae9158ce4bdee75a11f5adbc3f6",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_farm",
+      "image_ref": "locks/lock_farm.jpg",
+      "image_sha256": "70c7e6017eeb16ee0d997a7ba3cd2e848e8dc0b7e1fc61e73b5a2ae972cde4fe",
+      "holds": true,
+      "note": "Same house, roof and chimneys at the top of a slope of old trees with the track up to it. The house is on the left here and on the right in the lock picture: another vantage."
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_013",
+      "image_ref": "frames/round-1/shot_013.jpg",
+      "image_sha256": "0b0890dece887c7250bf88e5ee70fd646412efd1836f28e7b9e65c288741c60b",
+      "holds": true,
+      "note": "House at the top left with one lit window, fires in the rows, flat smoke and frost in both."
+    }
+  ],
+  "verdict": "ACCEPT",
+  "confidence": "MEDIUM",
+  "working": [
+    "High, wide view of the whole valley. Well over a hundred small fires burn in rows down the slope and across the far farms.",
+    "Smoke lies flat between the rows and frost is on the grass and rocks in the foreground.",
+    "The house is lock_farm's: stone, slate roof, two chimneys, at the top of the slope with the track running up to it. One window is lit, as in shot_013.",
+    "Two fires sit in the top row just under the house."
+  ],
+  "issues": [
+    {
+      "layer": "Shot Spec",
+      "severity": "minor",
+      "note": "The two fires at the top are the same size and spacing as the rest, and the rows of fires run unbroken up to the wall below the house. They do not read as two more.",
+      "fix_type": "prompt-level",
+      "fix": "Leave the top of the slope dark and put two fires alone just below the house, apart from the rows further down."
+    },
+    {
+      "layer": "Technical",
+      "severity": "minor",
+      "note": "Many fires throw the same neat arch of glow up the trunks beside them, clearest at the lower centre and lower left. Repeated across the slope it reads as a pattern.",
+      "fix_type": "re-roll",
+      "fix": "If the frame is made again, pick a sample where the glows differ. Otherwise leave it; it is small at viewing size."
+    }
+  ]
+}

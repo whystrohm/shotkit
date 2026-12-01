@@ -1,0 +1,76 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 1,
+  "created_at": "2026-12-01T13:15:53Z",
+  "shot_id": "shot_012",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-1/shot_012.jpg",
+  "image_sha256": "2ad3a19a3278146e774db3a8f3f2b23a4bd7ac776cdc164d1d17b42bfa0bce3b",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_letter",
+      "image_ref": "locks/superseded/lock_letter.jpg",
+      "image_sha256": "7a2a96989a810b401efb0f5ec57ebb9402f93cc849e249ecfce8abf0abb167ff",
+      "holds": false,
+      "note": "Cream paper and creases agree. The letterhead is at the top right; the lock picture has it at the top left, smaller and paler."
+    },
+    {
+      "kind": "master",
+      "id": "shot_003",
+      "image_ref": "frames/round-1/shot_003.jpg",
+      "image_sha256": "cb9f65a5ae23378dc995c55e34e39498e30b30b36fefe0a632ddba9b3d079db2",
+      "holds": false,
+      "note": "Same table and the same chipped shade. The lamp is on the right of the letter; the master has it on the left."
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_011",
+      "image_ref": "frames/round-1/shot_011.jpg",
+      "image_sha256": "3115e88fb129500b07c361c1bbe524451a47d31112d26a21ccea788d565e3754",
+      "holds": false,
+      "note": "In shot_011 the lamp is to the left of the letter. Here it is to the right."
+    }
+  ],
+  "verdict": "REVISE",
+  "confidence": "MEDIUM",
+  "working": [
+    "Cream paper with creases, alone on the pine table under the green shade. No hand and no people, as the shot asks.",
+    "The shade is the chipped green enamel of lock_kitchen and the master, lit from inside.",
+    "Tight, with shallow focus and the near edge of the sheet soft. A line of typing shows in the shadow of the fold.",
+    "The table is the worn warm pine of the master."
+  ],
+  "issues": [
+    {
+      "layer": "Continuity",
+      "severity": "major",
+      "note": "lock_letter: the letterhead is at the top right corner of the sheet. The lock picture, the master and shot_006 have it at the top left. It is also a larger, darker and more detailed drawing than the small pale blue mark in the lock picture.",
+      "fix_type": "prompt-level",
+      "fix": "State 'small pale blue letterhead in the top LEFT corner' and give the lock picture. Check the corner before accepting the frame."
+    },
+    {
+      "layer": "Continuity",
+      "severity": "major",
+      "note": "Against shot_003 and shot_011: the lamp stands to the right of the letter here. In the master and in shot_011 the lamp is to the left of the letter and beyond it, so the shade should be at the upper left, as it is in shot_006.",
+      "fix_type": "prompt-level",
+      "fix": "Put the shade at the top left of frame and let the shadows fall to the right, as in shot_006."
+    },
+    {
+      "layer": "Shot Spec",
+      "severity": "minor",
+      "note": "The shot asks for a high angle. The camera is low, close to the table, looking along the sheet.",
+      "fix_type": "prompt-level",
+      "fix": "Say 'seen from above, looking down at the table'."
+    }
+  ]
+}
