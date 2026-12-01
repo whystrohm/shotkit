@@ -33,6 +33,9 @@ Making one clip is easy now. Shipping fifty that look like one brand is not. Sho
 that work a board: plan it, leave notes, break it, make it better, and render the version you
 approve. It still takes your taste.
 
+- **Remakes only the misses.** Generate the frames, let the critic find the ones that miss,
+  and remake just those. A frame that passed is never made again, so a miss costs you one
+  frame, not the run, and the plan and the cut stay where they were.
 - **Keeps it on brand.** Paste your website. Shotkit saves your colours, type, voice and
   never-rules, and plans and checks every shot against them.
 - **Remembers what you like.** Like or dislike a clip, caption or render and say why. Canvas
