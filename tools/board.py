@@ -703,6 +703,10 @@ def long_next_step(shots: list[dict], film: list[dict], locks: list[dict]) -> di
     unsketched = [s for s in sketchable if not s.get("sketches")]
     uses_sketches = any(s.get("sketches") for s in shots + film)
     started = any(s["frames"] or s.get("clips") for s in shots)
+    if sketchable and (uses_sketches or not started):
+        # The sketch steps already cover the shots to film, so the hint about turning
+        # their drawn panels into frames would only repeat the count.
+        also = []
     if sketchable and not uses_sketches and not started:
         return {
             "title": "Sketch every shot",
