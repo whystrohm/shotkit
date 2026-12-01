@@ -140,14 +140,48 @@ released trailers. The other forms carry no numbers yet.
 - With shots to film, the board also offers to turn their sketches into frames, so
   the crew sees each picture before the shoot.
 
+## Prompts for a long piece
+
+A short video repeats one environment and one light in every prompt. A long piece cannot:
+the place and the light change from scene to scene. So a shot that belongs to a scene is
+held by its locks instead.
+
+- A still's prompt carries the sentence of every lock it names, word for word, or passes
+  that lock's picture. The pictures passed are listed on a `# refs:` line.
+- It carries its scene's light word for word, or starts from a frame of the same scene.
+  A place lock shows the place at one hour only.
+- A lock in a new state says the state. The lock picture shows the thing before the
+  change.
+- Coverage starts from its master's frame and says what the camera does.
+- A clip starts from an approved still and says what moves. It does not describe the
+  person, the place or the light again.
+- Lock pictures have prompts of their own, in `prompts/locks/`. Each carries its lock's
+  sentence and the look.
+- `# Scenes: scene_02` in a file's header makes it a full pass for that scene, so the
+  piece can be made scene by scene.
+
+`sk validate` checks each of these. `visual-prompt-forge` has the detail.
+
+## The continuity check
+
+A frame in a long piece is reviewed against pictures: the lock picture of every lock it
+names, its scene's master, and the shots beside it. The review writes what it compared
+and whether each one holds into the frame's critique (`compared_to`, critique format
+1.2), with the hash of each picture.
+
+- A lock that does not hold needs a written Continuity issue, so the frame cannot be
+  accepted.
+- A frame cannot be accepted without being compared with every lock that has a picture,
+  and with its master.
+- If a lock picture is made again, every frame accepted against the old one fails the
+  check until it is reviewed again.
+
 ## Not in this version yet
 
 These are planned and not built.
 
 - Several takes of one shot, side by side, with one picked.
 - Switching a shot off, with the running time following.
-- Prompts for lock pictures and scene masters, and motion prompts that leave the look
-  out. Today's prompt rules repeat the series lock in every prompt, which is wrong for
-  a clip that starts from an approved still.
-- A check that compares a frame with its lock picture and its scene's master.
+- A review record for a lock picture itself. Today a person approves it by eye.
+- Adapters written for long-form work, generator by generator.
 - The cut: clip order, music timing and an edit list for a long piece.

@@ -22,6 +22,9 @@ Checks:
      failure mode where a re-roll slips past the gate on a stale ACCEPT.
  10. Every shot has at least one critique, and the latest verdict per shot is reported.
  11. Shots recorded as post_only still owe compositing work.
+ 12. Long form. A shot in a scene that ends on ACCEPT was compared with the picture of
+     every lock it names and with its scene's master, and those pictures have not
+     changed since. A lock picture remade after the verdict makes the verdict stale.
 
 Exit status is 0 when the chain is intact. Add --require-accept to also demand that
 every shot in shots.json has been reviewed and that its latest verdict is ACCEPT. That
@@ -53,7 +56,9 @@ from _shotkit import (
     IMAGE_EXTS,
     REPO_ROOT,
     critique_paths,
+    find_frame,
     load_json,
+    lock_picture,
     round_dirs,
     run_id_timestamp,
     sha256_file,
@@ -85,6 +90,9 @@ class Report:
         # (path, recorded, actual) -> the labels that referenced it. One edited file is
         # one problem, even when twenty critiques all hash it.
         self.hash_failures: dict[tuple[str, str, str], list[str]] = {}
+        # shots.json as read, and per (shot, round) what the critique compared the frame with
+        self.shots_doc: dict | None = None
+        self.compared: dict[tuple[str, int], list[dict]] = {}
 
     def as_dict(self) -> dict:
         return {
@@ -317,6 +325,7 @@ def check_critiques(report: Report, run_doc: dict | None) -> None:
         )
 
         if shot_id:
+            report.compared[(shot_id, round_no)] = data.get("compared_to") or []
             entry = report.shots.setdefault(shot_id, {"rounds": {}})
             entry["rounds"][str(round_no)] = {
                 "verdict": data.get("verdict"),
@@ -339,6 +348,7 @@ def check_coverage(report: Report, run_doc: dict | None) -> None:
             s["id"] for s in shots_data.get("shots", []) if isinstance(s.get("id"), str)
         ]
     report.shot_ids = shot_ids
+    report.shots_doc = shots_data if isinstance(shots_data, dict) else None
 
     reviewed_by_round: dict[int, set[str]] = {}
     for shot_id, entry in report.shots.items():
@@ -375,6 +385,71 @@ def check_coverage(report: Report, run_doc: dict | None) -> None:
             )
 
 
+def check_continuity(report: Report) -> None:
+    """
+    Long form: a frame is accepted against its locks, and the locks have not moved since.
+
+    Only the latest verdict of each shot is held to this. An earlier round is history. A
+    finding is an error under ACCEPT and a warning otherwise, because a frame that is
+    being made again will be compared again.
+    """
+    doc = report.shots_doc
+    if not doc or not doc.get("scenes"):
+        return
+    out = report.output_dir
+    locks = {lk["id"]: lk for lk in doc.get("locks") or [] if isinstance(lk, dict) and lk.get("id")}
+    shots = {sh["id"]: sh for sh in doc.get("shots") or [] if isinstance(sh.get("id"), str)}
+
+    for shot_id, entry in report.shots.items():
+        shot = shots.get(shot_id)
+        latest = entry.get("latest_round")
+        if not shot or not shot.get("scene") or latest is None:
+            continue
+        accepted = entry.get("latest_verdict") == "ACCEPT"
+        sink = report.errors if accepted else report.warnings
+        compared = report.compared.get((shot_id, latest), [])
+        listed = {(c["kind"], c["id"]) for c in compared}
+
+        owed = [
+            lid for lid in shot.get("locks") or []
+            if lid in locks and locks[lid].get("kind") != "look"
+            and lock_picture(out, locks[lid]) and ("lock", lid) not in listed
+        ]
+        master = shot.get("derives_from")
+        if master and find_frame(out, master) and ("master", master) not in listed:
+            owed.append(f"its master {master}")
+        if owed:
+            sink.append(
+                f"continuity: {shot_id} is {entry.get('latest_verdict')} in round {latest} and "
+                f"was not compared with {', '.join(owed)}. A frame can be a good picture "
+                f"and still be a different person; list each under compared_to"
+            )
+
+        for item in compared:
+            known = locks if item["kind"] == "lock" else shots
+            if item["id"] not in known:
+                report.errors.append(
+                    f"continuity: the round {latest} critique of {shot_id} compares it with "
+                    f"{item['id']}, which is not in shots.json"
+                )
+                continue
+            path = out / item["image_ref"]
+            if not path.is_file() or out.resolve() not in path.resolve().parents:
+                if not report.frames_optional:
+                    sink.append(
+                        f"continuity: {shot_id} was compared with '{item['image_ref']}', "
+                        f"which is not in this folder"
+                    )
+                continue
+            if sha256_file(path) != item["image_sha256"]:
+                sink.append(
+                    f"continuity: {shot_id} was reviewed against '{item['image_ref']}', which "
+                    f"has changed since. "
+                    + ("Its ACCEPT describes a picture that is gone; review the frame again"
+                       if accepted else "Compare it with the new picture in the next round")
+                )
+
+
 def check_approvals(report: Report) -> None:
     """A person's approval, from approve.py. Malformed is an error. One that no longer
     holds is a warning: the files are intact, but what was approved has changed since."""
@@ -398,6 +473,7 @@ def validate_tree(output_dir: Path, frames_optional: bool = False, with_approval
     run_doc = check_run_doc(report)
     check_critiques(report, run_doc)
     check_coverage(report, run_doc)
+    check_continuity(report)
     _finalize_hash_failures(report)
     if with_approvals and (output_dir / "approvals").is_dir():
         check_approvals(report)
@@ -599,6 +675,72 @@ def selftest() -> int:
             print("  ok    selftest: --frames-optional still fails a frame that is present and edited")
         else:
             print("  FAIL  selftest: --frames-optional let an edited frame through")
+            ok = False
+
+    # Long form. Give the worked run a scene, a lock with a picture, and a master, and
+    # prove an accepted frame has to have been compared with them.
+    with tempfile.TemporaryDirectory() as tmp:
+        scratch = Path(tmp) / "run"
+        shutil.copytree(WORKED_RUN, scratch)
+        plan = json.loads((scratch / "shots.json").read_text())
+        plan["scenes"] = [{"id": "scene_01", "title": "The desk"}]
+        plan["locks"] = [{"id": "lock_founder", "kind": "character", "name": "The founder",
+                          "sentence": "A founder, mid-thirties, navy crewneck."}]
+        plan["shots"][0].update(scene="scene_01", setup="master", locks=["lock_founder"])
+        plan["shots"][1].update(scene="scene_01", setup="single", locks=["lock_founder"],
+                                derives_from="shot_01")
+        (scratch / "shots.json").write_text(json.dumps(plan, indent=2))
+        run = json.loads((scratch / "run.json").read_text())
+        run["inputs"]["shots_sha256"] = sha256_file(scratch / "shots.json")
+        (scratch / "run.json").write_text(json.dumps(run, indent=2))
+        (scratch / "locks").mkdir()
+        lock_file = scratch / "locks" / "lock_founder.png"
+        shutil.copy(scratch / "frames" / "round-1" / "shot_01.png", lock_file)
+
+        report = validate_tree(scratch)
+        if any("shot_02 is ACCEPT" in e and "lock_founder" in e and "its master shot_01" in e
+               for e in report.errors):
+            print("  ok    selftest: long form: an ACCEPT that was not compared with its lock and master is caught")
+        else:
+            print(f"  FAIL  selftest: an uncompared ACCEPT passed, got: {report.errors}")
+            ok = False
+
+        def compare(rel: str, items: list[dict]) -> None:
+            path = scratch / rel
+            doc = json.loads(path.read_text())
+            doc["version"] = "1.2"
+            doc["compared_to"] = items
+            path.write_text(json.dumps(doc, indent=2))
+
+        lock_item = {"kind": "lock", "id": "lock_founder", "image_ref": "locks/lock_founder.png",
+                     "image_sha256": sha256_file(lock_file), "holds": True}
+        master_item = {"kind": "master", "id": "shot_01", "image_ref": "frames/round-1/shot_01.png",
+                       "image_sha256": sha256_file(scratch / "frames" / "round-1" / "shot_01.png"),
+                       "holds": True}
+        compare("critiques/round-1/shot_01.critique.json", [lock_item])
+        compare("critiques/round-2/shot_02.critique.json", [lock_item, master_item])
+        report = validate_tree(scratch)
+        if not report.errors:
+            print("  ok    selftest: long form: frames compared with their lock and master pass")
+        else:
+            print(f"  FAIL  selftest: a compared tree failed, got: {report.errors}")
+            ok = False
+
+        lock_file.write_bytes(lock_file.read_bytes() + b"\x00")
+        report = validate_tree(scratch)
+        if sum("locks/lock_founder.png', which has changed since" in e for e in report.errors) == 2:
+            print("  ok    selftest: long form: a lock picture remade after the verdict makes each ACCEPT stale")
+        else:
+            print(f"  FAIL  selftest: a remade lock picture was not caught, got: {report.errors}")
+            ok = False
+
+        compare("critiques/round-2/shot_02.critique.json",
+                [{**lock_item, "id": "lock_ghost"}, master_item])
+        report = validate_tree(scratch)
+        if any("lock_ghost, which is not in shots.json" in e for e in report.errors):
+            print("  ok    selftest: long form: a comparison with a lock that is not in the plan is caught")
+        else:
+            print(f"  FAIL  selftest: an unknown lock in compared_to passed, got: {report.errors}")
             ok = False
 
     # The all-ACCEPT worked run passes the full gate.

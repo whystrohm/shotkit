@@ -79,6 +79,11 @@ Before a frame is accepted, compare it with:
 
 A frame can be a good picture and still fail. Say which lock it broke and what differs.
 
+`visual-asset-critic` writes the result into the frame's critique as `compared_to`: each
+picture it was held against, that picture's hash, and whether it holds. A frame cannot be
+accepted without it. If a lock picture is made again, every frame accepted against the
+old one has to be looked at again, and the check says which.
+
 ## Words that stay fixed
 
 Titles, names and spoken lines are written once, in `story.md`. Prompts and captions

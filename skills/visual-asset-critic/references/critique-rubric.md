@@ -69,6 +69,25 @@ Technical hard fails are almost always **re-roll required**. The prompt was prob
 
 Continuity hard fails break the storyboard. REVISE with verbatim-anchor checks on the prompt.
 
+### In a long piece
+
+Compare against pictures, not memory: the lock picture of each lock the shot names, the
+scene's master, and the shots beside it in the cut.
+
+| Check | Pass | Soft fail | Hard fail |
+|---|---|---|---|
+| Person against the lock picture | Same face, hair, build, clothes | A drift a viewer would not notice in the cut | A different person, or different clothes |
+| A mark with a side | On the side the lock shows | Hidden in this framing | On the other side |
+| Prop against the lock picture | The same object | Small change of size or wear | A different object |
+| Place against the lock or the master | The same room, the same things in it | A thing moved | A different room, a window on another wall |
+| Light against the master | Same source, same side, same hour | Level differs | Other side, other hour |
+| Where each person is | The side and the place the scene gives | Slightly off | Changed sides or chairs with no shot of them moving |
+| State | As the state table says for this scene | - | The earlier or later state |
+| A person the shot names | In frame | Partly out of frame where the framing explains it | Missing |
+
+A soft fail is recorded with `"holds": true` and a `minor` issue. A hard fail is recorded
+with `"holds": false` and a `major` or `blocking` issue that names the lock.
+
 ## From pass/fail to severity
 
 The tables above grade each check as pass, soft fail, or hard fail. The JSON critique

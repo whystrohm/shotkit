@@ -29,6 +29,20 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 - **Drawings and frames on one board.** A long shot keeps its drawing after its picture
   arrives. A Drawings switch shows every shot as it was planned, and switches back to
   what it became. A scene bar jumps to any scene.
+- **Prompt rules for a long piece.** A shot that belongs to a scene is held by its locks
+  and its scene, not by the series lock. `validate_prompts.py` checks that a still
+  carries each named lock's sentence word for word or passes its picture, that a lock in
+  a new state says the state, that the scene's light is carried or a frame of the scene
+  is passed, and that a clip of a person starts from a still. New annotation `# refs:`
+  lists the pictures passed with a prompt. New header `# Scenes:` makes a file a full
+  pass for those scenes. Lock pictures have prompts in `prompts/locks/`, checked for
+  their own sentence and the look. `copy-prompt.py` reads them.
+- **The continuity check, recorded.** Critique format 1.2 adds `compared_to`: the lock
+  pictures, the scene master and the neighbouring shots a frame was held against, each
+  with its hash and whether it holds. A lock that does not hold needs a Continuity issue
+  of major or blocking severity. `validate_provenance.py` fails an ACCEPT in a long
+  piece that was not compared with its locks and its master, or whose lock picture has
+  changed since. A 1.1 critique is still valid.
 - **A long piece on the start page.** An empty live board now offers three ways to
   begin: your own footage, a brief, or a trailer, film or scene.
 - **Example:** `skills/long-form-architect/examples/the-orchard-three-scenes`, an

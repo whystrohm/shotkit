@@ -92,9 +92,38 @@ Read `references/critique-rubric.md` for the full rubric. Quick version, check t
 3. **Shot Spec**, does framing/angle/composition match the spec?
 4. **Composition**, does it reserve space for on-screen text if applicable?
 5. **Technical**, skin texture, hands, eyes, anatomy, AI artifacts?
-6. **Continuity**, if previous shots in the series are available, does it match?
+6. **Continuity**, if previous shots in the series are available, does it match? In a
+   long piece this layer is not optional. See "Continuity in a long piece" below.
 
 For each layer, note: pass / soft fail / hard fail. The verdict aggregates these.
+
+#### Continuity in a long piece
+
+A plan with `scenes` and `locks` comes from `long-form-architect`. The viewer sees the
+same face forty times, so a frame is judged against the pictures it has to match, not
+only against its own shot spec. A frame can be a good picture and still fail.
+
+Open each of these at full size beside the frame, one at a time:
+
+1. **The lock picture of every lock the shot names.** It is `locks/<lock id>.<ext>`, or
+   the file the lock's `image` names. Is it the same person: the face, the hair, the
+   build, the clothes? Is a mark that sits on one side on the same side? Is the prop the
+   same object, the place the same room?
+2. **The scene's master**, when the shot has `derives_from`. Same light from the same
+   side, same room, same weather, and each person on the side and in the place the
+   scene's `who` gives them. A person does not change chairs between two shots.
+3. **The shots beside it in the cut**, when they have frames. Do they join?
+4. **The state table.** A lock's `states` say what changes and from which scene. A ring
+   worn one scene early is a continuity break.
+
+For each picture, answer one question: does it hold? "Holds" means a viewer would take it
+for the same person, place or thing. A small drift that holds is a `minor` Continuity
+issue. A break is `major` or `blocking`, and the issue names the lock and says what
+differs: "lock_tomas: the darn is on the right elbow, the lock picture has it on the
+left."
+
+Do not compare against a lock that has no picture yet, and say in the markdown that you
+could not.
 
 ### Step 3. Map issues to fixes
 
@@ -136,7 +165,8 @@ not there.
 
 After writing the markdown critique, **also** write
 `output/critiques/round-{N}/{shot_id}.critique.json` conforming to
-`templates/critique.schema.json` at version `1.1`. Same review, two surfaces. The markdown
+`templates/critique.schema.json` at version `1.1`, or `1.2` for a shot in a long piece
+(below). Same review, two surfaces. The markdown
 is for the human; the JSON is so a scripted QA loop (e.g. `visual-prompt-forge` revision
 mode) can act on the verdict without parsing prose.
 
@@ -178,6 +208,26 @@ your confidence to MEDIUM. Do not omit the key.
 The hashes are the point. Without `image_sha256`, a frame regenerated after this review
 still satisfies `image_ref`, and a stale ACCEPT sails through the gate attached to a file
 nobody looked at.
+
+**A shot in a long piece: version `1.2` and `compared_to`.** Record every picture you held
+the frame against, with its hash and your answer:
+
+```json
+"version": "1.2",
+"compared_to": [
+  { "kind": "lock",   "id": "lock_tomas", "image_ref": "locks/lock_tomas.png",
+    "image_sha256": "…", "holds": false, "note": "the darn is on the right elbow" },
+  { "kind": "master", "id": "shot_003",   "image_ref": "frames/round-2/shot_003.png",
+    "image_sha256": "…", "holds": true }
+]
+```
+
+`kind` is `lock`, `master` or `neighbour`. An entry with `"holds": false` needs a
+Continuity issue of `major` or `blocking` severity, so it can never sit beside ACCEPT.
+The hash matters for the same reason the frame's does: a lock picture is sometimes made
+again, and every ACCEPT given against the old one is then a verdict about a picture that
+is gone. `validate_provenance.py` fails an ACCEPT that skipped a lock with a picture,
+that skipped its master, or whose lock picture has changed since.
 
 **Severity, assign one per issue.** This is the field the gate runs on, so map it from the layer rubric deterministically:
 

@@ -22,12 +22,21 @@ Checks:
      The character anchor is a warning, because a shot with no person in it can
      legitimately omit it.
   8. No duplicate shot blocks in one file.
+  9. Long form. A shot that belongs to a scene is held by its locks, not by the
+     series_lock: the place and the light change from scene to scene. Its prompt
+     carries the sentence of every lock it names word for word, or lists that lock's
+     picture under `# refs:`. It carries the scene's light word for word, or starts
+     from a frame of the same scene. A lock in a new state says the state. A clip
+     starts from a still and does not describe the person again.
+ 10. Lock pictures have prompts too, in prompts/locks/. Each carries its own lock
+     sentence and the look.
 
 Block format. A block opens with `# shot_NN, ...`. The comment lines under it are
 annotations and never count as prompt text: `# params: ...` for generator parameters,
 `# fix [...]` in a revision file, `# variant: ...` for a variant template, and
 `# covers: shot_03, shot_04` for a multi-shot sequence that renders more than one shot
-in one block. A second `# shot_NN` line always opens a new block, so parameters written
+in one block, and `# refs: locks/lock_mara.png, frames/round-1/shot_003.png` for the
+pictures passed to the generator with the prompt, in the order they are passed. A second `# shot_NN` line always opens a new block, so parameters written
 as `# shot_01, params: ...` read as a duplicate block, and the error says so.
 
 Overrides. A shot whose `environment_ref` or `lighting_ref` is not the series_lock
@@ -58,6 +67,10 @@ SHOT_HEADER = re.compile(
 )
 COMMENT = re.compile(r"^\s*#")
 COVERS = re.compile(r"^#\s*covers\s*:\s*(.+)$", re.IGNORECASE)
+REFS = re.compile(r"^#\s*refs\s*:\s*(.+)$", re.IGNORECASE)
+LOCK_HEADER = re.compile(r"^#\s*(?:revision\s+of\s+)?(lock_[a-z0-9_]{1,40})\b(.*)$")
+REF_LOCK = re.compile(r"^locks/(lock_[a-z0-9_]{1,40})\.(?:png|jpe?g|webp)$")
+REF_FRAME = re.compile(r"^frames/round-[0-9]+/(shot_\d{2,3})\.(?:png|jpe?g|webp)$")
 SHOT_ID = re.compile(r"shot_\d{2,3}")
 
 HEADER_FIELDS = ("Storyboard", "Generator", "Aspect", "Brand-lock", "Run", "Round")
@@ -66,16 +79,26 @@ HEADER_FIELDS = ("Storyboard", "Generator", "Aspect", "Brand-lock", "Run", "Roun
 UNIVERSAL_ANCHORS = ("environment", "lighting", "color_grade")
 
 
-def parse_blocks_detailed(text: str) -> tuple[dict[str, str], list[dict]]:
-    """Return (header fields, blocks). Each block: shot_id, header rest, body, covers."""
+def parse_blocks_detailed(
+    text: str, lock_blocks: bool = False
+) -> tuple[dict[str, str], list[dict]]:
+    """
+    Return (header fields, blocks). Each block: shot_id, header rest, body, covers, refs.
+
+    With lock_blocks, a block opens with `# lock_<name>` and shot_id holds the lock's id.
+    That is only read in prompts/locks/, so a comment about a lock in a shot file stays
+    a comment.
+    """
     header: dict[str, str] = {}
     blocks: list[dict] = []
     current: dict | None = None
+    opener = LOCK_HEADER if lock_blocks else SHOT_HEADER
 
     for line in text.splitlines():
-        m = SHOT_HEADER.match(line)
+        m = opener.match(line)
         if m:
-            current = {"shot_id": m.group(1), "rest": m.group(2), "body": [], "covers": []}
+            current = {"shot_id": m.group(1), "rest": m.group(2), "body": [],
+                       "covers": [], "refs": []}
             blocks.append(current)
             continue
         if current is None:
@@ -86,6 +109,10 @@ def parse_blocks_detailed(text: str) -> tuple[dict[str, str], list[dict]]:
         cm = COVERS.match(line.strip())
         if cm:
             current["covers"].extend(SHOT_ID.findall(cm.group(1)))
+            continue
+        rm = REFS.match(line.strip())
+        if rm:
+            current["refs"].extend(r.strip().strip("`") for r in rm.group(1).split(",") if r.strip())
             continue
         if not COMMENT.match(line):
             current["body"].append(line)
@@ -115,6 +142,224 @@ def expected_anchor(shot: dict, series: dict, key: str) -> tuple[str | None, str
     if ref.startswith("series_lock."):
         return (series.get(ref.split(".", 1)[1]), f"{key}_ref override ({ref})")
     return (ref, f"{key}_ref override")
+
+
+def long_form(shots_data: dict) -> dict | None:
+    """The scenes and locks of a plan that has scenes, keyed by id. None for a short plan."""
+    scenes = [sc for sc in shots_data.get("scenes") or [] if isinstance(sc, dict) and sc.get("id")]
+    if not scenes:
+        return None
+    order = {}
+    for index, scene in enumerate(scenes):
+        value = scene.get("story_order")
+        order[scene["id"]] = value if isinstance(value, (int, float)) else index + 1
+    return {
+        "scenes": {sc["id"]: sc for sc in scenes},
+        "order": order,
+        "locks": {lk["id"]: lk for lk in shots_data.get("locks") or []
+                  if isinstance(lk, dict) and lk.get("id")},
+        "shots": {sh["id"]: sh for sh in shots_data.get("shots") or [] if sh.get("id")},
+    }
+
+
+def lock_state(lock: dict, scene_id: str, lf: dict) -> tuple[str | None, str | None]:
+    """
+    The state a lock is in during a scene, and the scene where that state began.
+
+    State follows story time, not the order on screen: the latest state whose scene has
+    been reached. (None, None) while the lock is still as its picture shows it.
+    """
+    now = lf["order"].get(scene_id)
+    if now is None:
+        return (None, None)
+    best: tuple[float, str, str] | None = None
+    for state in lock.get("states") or []:
+        began = lf["order"].get(state.get("from_scene"))
+        text = state.get("state")
+        if began is None or not text or began > now:
+            continue
+        if best is None or began >= best[0]:
+            best = (began, text, state["from_scene"])
+    return (best[1], best[2]) if best else (None, None)
+
+
+def check_refs(label: str, sid: str, refs: list[str], lf: dict, out_dir: Path | None
+               ) -> tuple[set[str], set[str], list[str], list[str]]:
+    """Return (locks whose picture is passed, shots whose frame is passed, errors, warnings)."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    ref_locks: set[str] = set()
+    ref_frames: set[str] = set()
+    for ref in refs:
+        lock_m, frame_m = REF_LOCK.match(ref), REF_FRAME.match(ref)
+        if lock_m:
+            if lock_m.group(1) not in lf["locks"]:
+                errors.append(f"{label}: {sid} passes {ref}, and {lock_m.group(1)} is not a lock in shots.json")
+                continue
+            ref_locks.add(lock_m.group(1))
+        elif frame_m:
+            if frame_m.group(1) not in lf["shots"]:
+                errors.append(f"{label}: {sid} passes {ref}, and {frame_m.group(1)} is not a shot in shots.json")
+                continue
+            ref_frames.add(frame_m.group(1))
+        else:
+            warnings.append(
+                f"{label}: {sid} passes {ref}, which is neither a lock picture (locks/<lock id>.<ext>) "
+                f"nor a frame of this run (frames/round-N/<shot id>.<ext>)"
+            )
+            continue
+        if out_dir is not None and not (out_dir / ref).is_file():
+            warnings.append(f"{label}: {sid} passes {ref}, which is not on disk yet")
+    return (ref_locks, ref_frames, errors, warnings)
+
+
+def check_long_block(label: str, block: dict, shot: dict, lf: dict, motion: bool,
+                     out_dir: Path | None) -> tuple[list[str], list[str]]:
+    """The long-form rules for one shot's prompt. The shot belongs to a scene in lf."""
+    sid, body = block["shot_id"], block["body"]
+    low = body.lower()
+    scene_id = shot["scene"]
+    scene = lf["scenes"][scene_id]
+    ref_locks, ref_frames, errors, warnings = check_refs(label, sid, block["refs"], lf, out_dir)
+
+    named = [lf["locks"][lid] for lid in shot.get("locks") or [] if lid in lf["locks"]]
+    looks = [lk for lk in lf["locks"].values() if lk.get("kind") == "look" and lk.get("sentence")]
+    # frames passed with the prompt that were made in this same scene
+    scene_frames = {fid for fid in ref_frames if lf["shots"][fid].get("scene") == scene_id}
+
+    if motion:
+        if not ref_frames:
+            message = (
+                f"{label}: {sid} is a clip and lists no still under '# refs:'. A clip starts "
+                f"from an approved still"
+            )
+            if any(lk.get("kind") == "character" for lk in named):
+                errors.append(message + ". A video generator may take no reference pictures, "
+                              "so a face holds only through its first frame")
+            else:
+                warnings.append(message)
+        for lk in named + looks:
+            sentence = lk.get("sentence")
+            if sentence and sentence.lower() in low:
+                warnings.append(
+                    f"{label}: {sid} is a clip and describes {lk['id']} again. Its first frame "
+                    f"already shows it; describing it again invites the generator to redraw it. "
+                    f"Say what moves"
+                )
+        speech = shot.get("speech") or {}
+        line = speech.get("line")
+        if speech.get("on_camera") and line and line.lower() not in low:
+            warnings.append(
+                f"{label}: {sid} has a line spoken on camera, and the prompt does not carry it "
+                f"word for word. The mouth cannot match a line the generator never saw"
+            )
+        return (errors, warnings)
+
+    for lk in named:
+        lid, sentence = lk["id"], lk.get("sentence")
+        # a frame of this scene that already shows the lock carries it, state and all
+        shown = any(lid in (lf["shots"][fid].get("locks") or []) for fid in scene_frames)
+        if sentence and not (sentence.lower() in low or lid in ref_locks or shown):
+            errors.append(
+                f"{label}: {sid} shows {lid}, and the prompt neither carries its sentence word "
+                f"for word nor lists its picture under '# refs:'. That is how a second "
+                f"{lk.get('name') or lid} appears"
+            )
+        state, since = lock_state(lk, scene_id, lf)
+        if state and state.lower() not in low and not shown:
+            errors.append(
+                f"{label}: {sid} shows {lid} in the state it has from {since}: \"{state}\". "
+                f"The lock picture shows it before the change, so the prompt has to say the "
+                f"state word for word"
+            )
+
+    if not block["refs"]:
+        for lk in looks:
+            if lk["sentence"].lower() not in low:
+                errors.append(
+                    f"{label}: {sid} passes no picture and does not carry the look "
+                    f"({lk['id']}) word for word. Nothing ties this frame to the others"
+                )
+
+    light = scene.get("light")
+    if light and light.lower() not in low and not scene_frames:
+        errors.append(
+            f"{label}: {sid} does not carry the light of {scene_id} word for word and starts "
+            f"from no frame of that scene. A place lock shows the place at one hour only"
+        )
+
+    master = shot.get("derives_from")
+    if master and master not in ref_frames:
+        warnings.append(
+            f"{label}: {sid} is coverage of {master} and does not start from its frame. "
+            f"The room and the light will be drawn again"
+        )
+    return (errors, warnings)
+
+
+def check_lock_file(path: Path, shots_data: dict, caps: dict[str, dict]
+                    ) -> tuple[list[str], list[str]]:
+    """prompts/locks/<generator>.txt: the prompts the lock pictures are made from."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    label = f"locks/{path.name}"
+    header, blocks = parse_blocks_detailed(path.read_text(encoding="utf-8"), lock_blocks=True)
+    if not blocks:
+        return ([f"{label}: no lock blocks found; expected '# lock_<name>, ...' lines"], warnings)
+    lf = long_form(shots_data)
+    if lf is None:
+        return ([f"{label}: shots.json has no scenes and no locks, so there is no lock to make"], warnings)
+
+    for field in ("Storyboard", "Generator", "Brand-lock", "Run"):
+        if field not in header:
+            warnings.append(f"{label}: header is missing '# {field}:'")
+    generator = header.get("Generator", "").split()[0] if header.get("Generator") else None
+    entry = caps.get(generator) if generator else None
+    if generator and entry is None:
+        errors.append(
+            f"{label}: header names generator '{generator}', which is not an id in "
+            f"_capabilities.json"
+        )
+
+    out_dir = path.parent.parent.parent
+    looks = [lk for lk in lf["locks"].values() if lk.get("kind") == "look" and lk.get("sentence")]
+    seen: set[str] = set()
+    for block in blocks:
+        lid, body = block["shot_id"], block["body"]
+        if lid in seen:
+            errors.append(f"{label}: {lid} appears in more than one block")
+        seen.add(lid)
+        lock = lf["locks"].get(lid)
+        if lock is None:
+            errors.append(f"{label}: names {lid}, which is not a lock in shots.json")
+            continue
+        if not body:
+            errors.append(f"{label}: {lid} has a header but no prompt body")
+            continue
+        if entry and len(body.split()) > entry["max_prompt_words"]:
+            errors.append(
+                f"{label}: {lid} is {len(body.split())} words, over the "
+                f"{entry['id']} ceiling of {entry['max_prompt_words']}"
+            )
+        low = body.lower()
+        _, _, ref_errors, ref_warnings = check_refs(label, lid, block["refs"], lf, out_dir)
+        errors += ref_errors
+        warnings += ref_warnings
+        sentence = lock.get("sentence")
+        if sentence and sentence.lower() not in low:
+            errors.append(
+                f"{label}: {lid} does not carry its own lock sentence word for word. The "
+                f"picture and the sentence have to describe the same thing"
+            )
+        if lock.get("kind") != "look" and not block["refs"]:
+            for lk in looks:
+                if lk["sentence"].lower() not in low:
+                    errors.append(
+                        f"{label}: {lid} passes no picture and does not carry the look "
+                        f"({lk['id']}) word for word. A lock picture made in plain light "
+                        f"gives flat light in every shot made from it"
+                    )
+    return (errors, warnings)
 
 
 def check_file(
@@ -163,6 +408,19 @@ def check_file(
                 if (s.get("source") or {}).get("type") not in ("own", "design", "missing")]
     by_id = {s["id"]: s for s in shots_data.get("shots", [])}
     series = shots_data.get("series_lock", {})
+    lf = long_form(shots_data)
+    out_dir = path.parent.parent.parent
+    motion = bool(entry and entry.get("supports_motion"))
+
+    # A long piece is made scene by scene. '# Scenes: scene_02' says which scenes this
+    # file covers, and the full-pass check then asks for those scenes only.
+    scoped: list[str] | None = None
+    if "Scenes" in header:
+        scoped = [part.strip() for part in header["Scenes"].split(",") if part.strip()]
+        for scene_id in scoped:
+            if lf is None or scene_id not in lf["scenes"]:
+                errors.append(f"{label}: header names {scene_id}, which is not a scene in shots.json")
+        shot_ids = [sid for sid in shot_ids if by_id[sid].get("scene") in scoped]
 
     seen: set[str] = set()
     covered: set[str] = set()
@@ -199,6 +457,13 @@ def check_file(
                     f"{label}: {sid} is {words} words, over the "
                     f"{entry['id']} ceiling of {ceiling}"
                 )
+
+        if lf is not None and by_id[sid].get("scene") in lf["scenes"]:
+            # held by its scene and its locks, not by the series_lock
+            e, w = check_long_block(label, block, by_id[sid], lf, motion, out_dir)
+            errors += e
+            warnings += w
+            continue
 
         low = body.lower()
         for key in UNIVERSAL_ANCHORS:
@@ -249,6 +514,7 @@ def collect_prompt_files(target: Path) -> tuple[Path | None, list[Path]]:
         found = sorted(target.glob("prompts/round-*/*.txt"))
         if not found:
             found = sorted(target.glob("prompts/*.txt"))  # pre-3.0.0 flat layout
+        found += sorted(target.glob("prompts/locks/*.txt"))
         return (target, found)
     return (None, [])
 
@@ -268,7 +534,8 @@ def validate_target(target: Path) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
     for path in files:
-        e, w = check_file(path, shots_data, caps)
+        check = check_lock_file if path.parent.name == "locks" else check_file
+        e, w = check(path, shots_data, caps)
         errors += e
         warnings += w
     return (errors, warnings)
@@ -469,9 +736,191 @@ def selftest() -> int:
             print(f"  FAIL  selftest: missing override text not caught -> {errors}")
             ok = False
 
+    ok = _selftest_long(caps) and ok
+
     print()
     print("Selftest passed." if ok else "Selftest FAILED.")
     return 0 if ok else 1
+
+
+LONG_FIXTURE = {
+    "project": {"aspect": "16:9", "form": "long"},
+    "series_lock": {
+        "character": "two people on a farm",
+        "environment": "a farm",
+        "lighting": "one source",
+        "color_grade": "natural colour",
+    },
+    "scenes": [
+        {"id": "scene_01", "story_order": 1, "light": "the window on the left, blue and fading"},
+        {"id": "scene_02", "story_order": 2, "light": "small fires between the rows, from below"},
+    ],
+    "locks": [
+        {"id": "lock_look", "kind": "look", "sentence": "35mm film, one source of light, true skin tones."},
+        {"id": "lock_mara", "kind": "character", "name": "Mara",
+         "sentence": "A woman of forty with short dark hair, a navy coat.",
+         "states": [{"from_scene": "scene_02", "state": "wears a green wax coat over the navy coat"}]},
+        {"id": "lock_kitchen", "kind": "place", "sentence": "A low kitchen with a pine table and a black range."},
+    ],
+    "shots": [
+        {"id": "shot_001", "scene": "scene_01", "setup": "master",
+         "locks": ["lock_mara", "lock_kitchen"]},
+        {"id": "shot_002", "scene": "scene_01", "setup": "single", "locks": ["lock_mara"],
+         "derives_from": "shot_001",
+         "speech": {"speaker": "Mara", "line": "It is a fair price.", "on_camera": True}},
+        {"id": "shot_003", "scene": "scene_02", "setup": "master", "locks": ["lock_mara"]},
+        {"id": "shot_004", "scene": "scene_02", "setup": "insert", "locks": [],
+         "source": {"type": "missing", "why": "to film", "fill": "shoot"}},
+    ],
+}
+
+
+def _long_file(blocks: list[tuple[str, str]], generator: str = "gpt-image",
+               scenes: str | None = None) -> str:
+    out = [
+        "# Storyboard: Long fixture",
+        f"# Generator: {generator}",
+        "# Aspect: 16:9",
+        "# Brand-lock: brand-lock.snapshot.md",
+        "# Run: 20260730T180000Z-7c41e0a9",
+        "# Round: 1",
+    ]
+    if scenes:
+        out.append(f"# Scenes: {scenes}")
+    out.append("")
+    for head, body in blocks:
+        out += [f"# {head}", body, ""]
+    return "\n".join(out)
+
+
+def _selftest_long(caps: dict[str, dict]) -> bool:
+    """The long-form rules: each one fires on the mistake it names, and not otherwise."""
+    import tempfile
+
+    lk = {l["id"]: l["sentence"] for l in LONG_FIXTURE["locks"]}
+    light_1 = LONG_FIXTURE["scenes"][0]["light"]
+    light_2 = LONG_FIXTURE["scenes"][1]["light"]
+    state = LONG_FIXTURE["locks"][1]["states"][0]["state"]
+
+    master = (f"{lk['lock_look']} {lk['lock_mara']} {lk['lock_kitchen']} "
+              f"She stands by the door. Light: {light_1}.")
+    by_refs = ("shot_001, master\n# refs: locks/lock_kitchen.png, locks/lock_mara.png",
+               f"She stands by the door. Light: {light_1}.")
+    coverage = ("shot_002, single\n# refs: frames/round-1/shot_001.png",
+                "Move the camera to a close view of her face. Keep everything else.")
+    night = f"{lk['lock_look']} {lk['lock_mara']} She {state}. Light: {light_2}."
+
+    def full(b1, b2=coverage, b3=("shot_003, master", night)):
+        return _long_file([b1, b2, b3])
+
+    # (label, file text, text an error must contain or None for no errors, warning text or None)
+    cases = [
+        ("long form: sentences word for word pass without the series_lock anchors",
+         full(("shot_001, master", master)), None, None),
+        ("long form: lock pictures under '# refs:' stand in for the sentences",
+         full(by_refs), None, None),
+        ("long form: a paraphrased lock sentence with no picture is caught",
+         full(("shot_001, master", master.replace("short dark hair", "cropped dark hair"))),
+         "shows lock_mara", None),
+        ("long form: a missing scene light is caught",
+         full(("shot_001, master", master.replace(light_1, "blue window light"))),
+         "light of scene_01", None),
+        ("long form: a frame with no picture and no look is caught",
+         full(("shot_001, master", master.replace(lk["lock_look"], "Film still."))),
+         "does not carry the look", None),
+        ("long form: a lock in a new state has to say the state",
+         full(("shot_001, master", master), coverage,
+              ("shot_003, master", night.replace(state, "has a green coat on"))),
+         "in the state it has from scene_02", None),
+        ("long form: a place lock from another hour does not carry the light",
+         full(("shot_001, master", master), coverage,
+              ("shot_003, master\n# refs: locks/lock_mara.png", f"She {state}. By the fires.")),
+         "light of scene_02", None),
+        ("long form: coverage that does not start from its master is warned",
+         full(("shot_001, master", master),
+              ("shot_002, single\n# refs: locks/lock_mara.png", f"Close on her face. Light: {light_1}.")),
+         None, "is coverage of shot_001"),
+        ("long form: a reference to a lock that is not in the plan is caught",
+         full(("shot_001, master\n# refs: locks/lock_ghost.png", master)),
+         "lock_ghost is not a lock", None),
+        ("long form: '# Scenes:' limits the full pass to those scenes",
+         _long_file([("shot_001, master", master), coverage], scenes="scene_01"), None, None),
+        ("long form: a full pass still needs every generated shot",
+         _long_file([("shot_001, master", master), coverage]), "missing a block for shot_003", None),
+        ("long form: '# Scenes:' naming an unknown scene is caught",
+         _long_file([("shot_001, master", master), coverage], scenes="scene_09"),
+         "scene_09, which is not a scene", None),
+        ("long form: a clip with a person and no first frame is caught",
+         _long_file([("shot_002, single", "She turns her head to the window, once.")],
+                    generator="kling", scenes="scene_01"),
+         "is a clip and lists no still", None),
+    ]
+
+    ok = True
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) / "prompts" / "round-1"
+        folder.mkdir(parents=True)
+        for label, text, want_error, want_warning in cases:
+            path = folder / "gpt-image.txt"
+            path.write_text(text)
+            errors, warnings = check_file(path, LONG_FIXTURE, caps)
+            if want_error is None:
+                good = not errors
+            else:
+                good = any(want_error in e for e in errors)
+            if want_warning is not None:
+                good = good and any(want_warning in w for w in warnings)
+            print(f"  {'ok  ' if good else 'FAIL'}  selftest: {label}"
+                  + ("" if good else f" -> errors {errors} warnings {warnings}"))
+            ok = ok and good
+
+        # a clip: starts from a still, says what moves, carries the spoken line
+        clip = folder / "revised-kling.txt"
+        clip.write_text(_long_file(
+            [("shot_002, single\n# refs: frames/round-1/shot_002.png",
+              f"{lk['lock_mara']} She turns her head to the window.")], generator="kling"))
+        errors, warnings = check_file(clip, LONG_FIXTURE, caps)
+        good = (not errors and any("describes lock_mara again" in w for w in warnings)
+                and any("spoken on camera" in w for w in warnings))
+        print(f"  {'ok  ' if good else 'FAIL'}  selftest: long form: a clip that describes the "
+              f"person again, or drops its line, is warned" + ("" if good else f" -> {errors} {warnings}"))
+        ok = ok and good
+
+        clip.write_text(_long_file(
+            [("shot_002, single\n# refs: frames/round-1/shot_002.png",
+              'She turns her head to the window and says "It is a fair price."')], generator="kling"))
+        errors, warnings = check_file(clip, LONG_FIXTURE, caps)
+        good = not errors and not [w for w in warnings if "on disk" not in w]
+        print(f"  {'ok  ' if good else 'FAIL'}  selftest: long form: a clip from a still that says "
+              f"what moves passes" + ("" if good else f" -> {errors} {warnings}"))
+        ok = ok and good
+
+        # lock pictures
+        locks_dir = Path(tmp) / "prompts" / "locks"
+        locks_dir.mkdir()
+        lock_file = locks_dir / "gpt-image.txt"
+        head = ("# Storyboard: Long fixture\n# Generator: gpt-image\n"
+                "# Brand-lock: brand-lock.snapshot.md\n# Run: 20260730T180000Z-7c41e0a9\n\n")
+        lock_cases = [
+            ("lock pictures: its own sentence and the look pass",
+             f"# lock_mara, two views\n{lk['lock_look']} {lk['lock_mara']} Two views, waist up.\n", None),
+            ("lock pictures: a lock made as an edit of another lock needs no look paragraph",
+             f"# lock_mara, in the kitchen\n# refs: locks/lock_kitchen.png\n{lk['lock_mara']} Standing by the range.\n", None),
+            ("lock pictures: a paraphrased sentence is caught",
+             f"# lock_mara\n{lk['lock_look']} A woman around forty, dark hair, navy coat.\n",
+             "its own lock sentence"),
+            ("lock pictures: a lock made in plain light is caught",
+             f"# lock_mara\n{lk['lock_mara']} Plain grey studio background.\n", "does not carry the look"),
+            ("lock pictures: a lock that is not in the plan is caught",
+             f"# lock_ghost\n{lk['lock_look']} Someone.\n", "not a lock in shots.json"),
+        ]
+        for label, body, want_error in lock_cases:
+            lock_file.write_text(head + body)
+            errors, _ = check_lock_file(lock_file, LONG_FIXTURE, caps)
+            good = (not errors) if want_error is None else any(want_error in e for e in errors)
+            print(f"  {'ok  ' if good else 'FAIL'}  selftest: {label}" + ("" if good else f" -> {errors}"))
+            ok = ok and good
+    return ok
 
 
 def main() -> int:

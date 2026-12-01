@@ -50,6 +50,7 @@ from _shotkit import (
     is_unconfigured,
     iso_instant,
     load_json,
+    lock_picture,
     parse_font_spec,
     parse_snapshot_header,
     parse_typography,
@@ -370,20 +371,13 @@ def read_locks(out_dir: Path, shots_doc: dict, shots: list[dict], inline: bool) 
     A lock's picture is the file its `image` names, or locks/<id>.<ext>. shots.json is
     written once, so a picture made later is found by its name, not by an edit to the plan.
     """
-    root = out_dir.resolve()
     locks: list[dict] = []
     for raw in shots_doc.get("locks") or []:
         if not isinstance(raw, dict) or not isinstance(raw.get("id"), str):
             continue
         lid = raw["id"]
-        candidates = [out_dir / raw["image"]] if isinstance(raw.get("image"), str) else []
-        candidates += [out_dir / "locks" / f"{lid}.{ext}" for ext in IMAGE_EXTS]
-        picture = None
-        for path in candidates:
-            # never read a picture from outside the run folder, whatever the plan says
-            if path.is_file() and root in path.resolve().parents:
-                picture = frame_entry(out_dir, path, 0, inline)
-                break
+        found = lock_picture(out_dir, raw)
+        picture = frame_entry(out_dir, found, 0, inline) if found else None
         locks.append({
             "id": lid,
             "kind": raw.get("kind"),

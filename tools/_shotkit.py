@@ -381,6 +381,26 @@ def find_frame(output_dir: Path, shot_id: str, round_no: int | None = None) -> P
     return None
 
 
+def lock_picture(output_dir: Path, lock: dict) -> Path | None:
+    """
+    The approved picture of a lock in a long piece, or None while there is none.
+
+    It is the file the lock's `image` names, or locks/<id>.<ext>. shots.json is written
+    once, so a picture made later is found by its name, not by an edit to the plan. A
+    path that leaves the run folder is never read, whatever the plan says.
+    """
+    lock_id = lock.get("id")
+    if not isinstance(lock_id, str):
+        return None
+    root = output_dir.resolve()
+    candidates = [output_dir / lock["image"]] if isinstance(lock.get("image"), str) else []
+    candidates += [output_dir / "locks" / f"{lock_id}.{ext}" for ext in IMAGE_EXTS]
+    for path in candidates:
+        if path.is_file() and root in path.resolve().parents:
+            return path
+    return None
+
+
 def critique_paths(output_dir: Path) -> list[Path]:
     """
     Every critique file in an output tree, newest layout first.
