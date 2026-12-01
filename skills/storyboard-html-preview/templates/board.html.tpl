@@ -599,8 +599,10 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     opts = opts || {};
     var box = el("div", { class: "frame", "data-tall": ratio < 0.8 ? true : null });
     var clip = !f && s.clips && s.clips.length ? s.clips[s.clips.length - 1] : null;
-    if (f) box.appendChild(el("img", { src: f.src, alt: s.id + ", " + s.beat + ", round " + f.round, loading: opts.eager ? "eager" : "lazy", decoding: "async" }));
-    if (f && s.drawing && typeof ShotSketch !== "undefined") { var dr = sketchNode(s.drawing); dr.classList.add("draw"); box.appendChild(dr); }
+    if (f) {
+      box.appendChild(el("img", { src: f.src, alt: s.id + ", " + s.beat + ", round " + f.round, loading: opts.eager ? "eager" : "lazy", decoding: "async" }));
+      if (s.drawing && typeof ShotSketch !== "undefined") { var dr = sketchNode(s.drawing); dr.classList.add("draw"); box.appendChild(dr); }
+    }
     else if (s.sketch && typeof ShotSketch !== "undefined") { box.setAttribute("data-empty", ""); box.appendChild(sketchNode(s.sketch)); }
     else { box.setAttribute("data-empty", ""); box.appendChild(el("div", { class: "ph" }, el("b", { text: s.n }), el("span", { text: [s.framing, s.angle, s.motion].filter(Boolean).join(" · ") }))); }
     // A clip with no still of its own shows its first picture.

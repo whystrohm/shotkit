@@ -115,7 +115,7 @@ case "$cmd" in
     if [[ -f "${out%/}/run.json" ]]; then
       run_tool 1 validate_provenance.py "$out" "${@:2}" || status=1
     fi
-    if compgen -G "${out%/}/prompts/round-*/*.txt" >/dev/null; then
+    if compgen -G "${out%/}/prompts/round-*/*.txt" >/dev/null || compgen -G "${out%/}/prompts/locks/*.txt" >/dev/null; then
       run_tool 1 validate_prompts.py "$out" || status=1
     fi
     exit $status ;;

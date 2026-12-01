@@ -190,26 +190,40 @@ def check_refs(label: str, sid: str, refs: list[str], lf: dict, out_dir: Path | 
     warnings: list[str] = []
     ref_locks: set[str] = set()
     ref_frames: set[str] = set()
+    # a lock may name its picture with `image` instead of keeping it at locks/<id>.<ext>
+    by_image = {lk["image"]: lid for lid, lk in lf["locks"].items() if isinstance(lk.get("image"), str)}
     for ref in refs:
         lock_m, frame_m = REF_LOCK.match(ref), REF_FRAME.match(ref)
-        if lock_m:
+        lock_id = frame_id = None
+        if ref in by_image:
+            lock_id = by_image[ref]
+        elif lock_m:
             if lock_m.group(1) not in lf["locks"]:
                 errors.append(f"{label}: {sid} passes {ref}, and {lock_m.group(1)} is not a lock in shots.json")
                 continue
-            ref_locks.add(lock_m.group(1))
+            lock_id = lock_m.group(1)
         elif frame_m:
             if frame_m.group(1) not in lf["shots"]:
                 errors.append(f"{label}: {sid} passes {ref}, and {frame_m.group(1)} is not a shot in shots.json")
                 continue
-            ref_frames.add(frame_m.group(1))
+            frame_id = frame_m.group(1)
         else:
             warnings.append(
-                f"{label}: {sid} passes {ref}, which is neither a lock picture (locks/<lock id>.<ext>) "
-                f"nor a frame of this run (frames/round-N/<shot id>.<ext>)"
+                f"{label}: {sid} passes {ref}, which is neither a lock picture (locks/<lock id>.<ext>, "
+                f"or the path the lock's `image` names) nor a frame of this run "
+                f"(frames/round-N/<shot id>.<ext>)"
             )
             continue
         if out_dir is not None and not (out_dir / ref).is_file():
             warnings.append(f"{label}: {sid} passes {ref}, which is not on disk yet")
+            # A master's frame may be made later in the same pass. A shot's own frame
+            # that does not exist is no picture at all, so it stands in for nothing.
+            if frame_id == sid:
+                continue
+        if lock_id:
+            ref_locks.add(lock_id)
+        if frame_id:
+            ref_frames.add(frame_id)
     return (ref_locks, ref_frames, errors, warnings)
 
 
@@ -238,6 +252,11 @@ def check_long_block(label: str, block: dict, shot: dict, lf: dict, motion: bool
                               "so a face holds only through its first frame")
             else:
                 warnings.append(message)
+        elif not scene_frames:
+            warnings.append(
+                f"{label}: {sid} is a clip and starts from a still of another scene. Its first "
+                f"frame is a still of {scene_id}, as a rule the shot's own"
+            )
         for lk in named + looks:
             sentence = lk.get("sentence")
             if sentence and sentence.lower() in low:
@@ -273,7 +292,7 @@ def check_long_block(label: str, block: dict, shot: dict, lf: dict, motion: bool
                 f"state word for word"
             )
 
-    if not block["refs"]:
+    if not (ref_locks or ref_frames):
         for lk in looks:
             if lk["sentence"].lower() not in low:
                 errors.append(
@@ -875,6 +894,9 @@ def _selftest_long(caps: dict[str, dict]) -> bool:
             ok = ok and good
 
         # a clip: starts from a still, says what moves, carries the spoken line
+        still = Path(tmp) / "frames" / "round-1" / "shot_002.png"
+        still.parent.mkdir(parents=True)
+        still.write_bytes(b"still")
         clip = folder / "revised-kling.txt"
         clip.write_text(_long_file(
             [("shot_002, single\n# refs: frames/round-1/shot_002.png",
@@ -894,6 +916,37 @@ def _selftest_long(caps: dict[str, dict]) -> bool:
         print(f"  {'ok  ' if good else 'FAIL'}  selftest: long form: a clip from a still that says "
               f"what moves passes" + ("" if good else f" -> {errors} {warnings}"))
         ok = ok and good
+
+        # A '# refs:' line is not a way round the rules.
+        dodge = folder / "gpt-image.txt"
+        dodge.write_text(_long_file(
+            [("shot_003, master\n# refs: frames/round-1/shot_003.png", "A woman in a room.")]))
+        errors, _ = check_file(dodge, LONG_FIXTURE, caps)
+        good = any("neither carries its sentence" in e for e in errors)
+        print(f"  {'ok  ' if good else 'FAIL'}  selftest: long form: a shot's own frame that does "
+              f"not exist stands in for nothing" + ("" if good else f" -> {errors}"))
+        ok = ok and good
+
+        dodge.write_text(_long_file(
+            [("shot_004, insert\n# refs: moodboard.png", "A cup on a table.")]))
+        errors, _ = check_file(dodge, LONG_FIXTURE, caps)
+        good = any("does not carry the look" in e for e in errors)
+        print(f"  {'ok  ' if good else 'FAIL'}  selftest: long form: a picture that is no lock and "
+              f"no frame does not carry the look" + ("" if good else f" -> {errors}"))
+        ok = ok and good
+
+        named = json.loads(json.dumps(LONG_FIXTURE))
+        for lock in named["locks"]:
+            if lock["id"] == "lock_mara":
+                lock["image"] = "refs/mara.png"
+        dodge.write_text(_long_file(
+            [("shot_003, master\n# refs: refs/mara.png", f"{lk['lock_look']} She stands by the door.")]))
+        errors, _ = check_file(dodge, named, caps)
+        good = not any("neither carries its sentence" in e for e in errors)
+        print(f"  {'ok  ' if good else 'FAIL'}  selftest: long form: a lock picture at the path its "
+              f"`image` names is that lock's picture" + ("" if good else f" -> {errors}"))
+        ok = ok and good
+        dodge.unlink()
 
         # lock pictures
         locks_dir = Path(tmp) / "prompts" / "locks"

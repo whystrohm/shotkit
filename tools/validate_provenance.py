@@ -441,6 +441,21 @@ def check_continuity(report: Report) -> None:
                         f"which is not in this folder"
                     )
                 continue
+            # The picture has to be the one that stands now. A superseded lock picture or
+            # an old round of the master never changes on disk, so its hash proves nothing.
+            current = None
+            if item["kind"] == "lock":
+                current = lock_picture(out, locks[item["id"]])
+            elif item["kind"] == "master":
+                current = find_frame(out, item["id"])
+            if current is not None and current.resolve() != path.resolve():
+                sink.append(
+                    f"continuity: {shot_id} was compared with '{item['image_ref']}', and the "
+                    f"picture of {item['id']} is now '{current.relative_to(out)}'. "
+                    + ("Its ACCEPT describes a picture that was replaced; review the frame again"
+                       if accepted else "Compare it with the new picture in the next round")
+                )
+                continue
             if sha256_file(path) != item["image_sha256"]:
                 sink.append(
                     f"continuity: {shot_id} was reviewed against '{item['image_ref']}', which "
@@ -725,6 +740,20 @@ def selftest() -> int:
         else:
             print(f"  FAIL  selftest: a compared tree failed, got: {report.errors}")
             ok = False
+
+        # The picture a frame was held against has to be the one that stands now.
+        (scratch / "locks" / "superseded").mkdir()
+        old_lock = scratch / "locks" / "superseded" / "lock_founder.png"
+        shutil.copy(lock_file, old_lock)
+        compare("critiques/round-2/shot_02.critique.json", [
+            dict(lock_item, image_ref="locks/superseded/lock_founder.png"), master_item])
+        report = validate_tree(scratch)
+        if any("shot_02 was compared with 'locks/superseded/lock_founder.png'" in e for e in report.errors):
+            print("  ok    selftest: long form: an ACCEPT held against a superseded lock picture is caught")
+        else:
+            print(f"  FAIL  selftest: a superseded lock picture passed, got: {report.errors}")
+            ok = False
+        compare("critiques/round-2/shot_02.critique.json", [lock_item, master_item])
 
         lock_file.write_bytes(lock_file.read_bytes() + b"\x00")
         report = validate_tree(scratch)

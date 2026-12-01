@@ -29,13 +29,12 @@ Hard fail on Series Lock = REJECT (continuity break) or REVISE if specific fix a
 | Check | Pass | Soft fail | Hard fail |
 |---|---|---|---|
 | Framing | Matches spec (ECU/CU/MS/etc.) | One step off (e.g. MS instead of MCU) | Two+ steps off |
-
-Framing steps, tightest first: ECU, CU, MCU, MS, MLS, WS, EWS. A frame cut at mid-thigh is
-MLS. Count steps along that list.
-
 | Angle | Matches spec | Slight angle variation | Wrong angle (low when spec was eye-level) |
 | Subject action | Matches `subject` description | Subject doing similar but slightly different action | Subject doing wrong action |
 | Depth of field | Matches if specified | Slight DOF variation | Deep when shallow was specified |
+
+Framing steps, tightest first: ECU, CU, MCU, MS, MLS, WS, EWS. A frame cut at mid-thigh is
+MLS. Count steps along that list.
 
 Soft fail = post-level fix or accept. Hard fail = revise.
 

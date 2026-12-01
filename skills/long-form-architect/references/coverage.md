@@ -63,7 +63,8 @@ the mark of a generated reel.
 ## How coverage is made on a real shoot
 
 The same list is the shoot list. Group it by place, then by light, then by setup, so
-the crew moves the camera as few times as possible. `sk export` writes that order.
+the crew moves the camera as few times as possible. `sk export` writes the list in the
+order of the cut. Sorting it for the shoot is not built yet.
 
 ## Pace inside a scene
 

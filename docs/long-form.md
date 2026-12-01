@@ -105,7 +105,7 @@ an invented piece in three scenes, 14 shots, 11 to film and 3 to generate.
 - a shot that shows a lock that does not exist
 - coverage that points at a master in another scene
 - a lens outside the piece's set
-- a line on camera too long for its shot
+- a line on camera too long for its shot (warning)
 - a scene with no shot that shows where everyone is (warning)
 - an over-the-shoulder shot with no partner (warning)
 

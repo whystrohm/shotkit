@@ -626,8 +626,8 @@ def long_next_step(shots: list[dict], film: list[dict], locks: list[dict]) -> di
     if not shots and film:
         return {
             "title": "Ready to shoot",
-            "body": f"All {count(len(film))} are to film. Export gives the shot list in shooting "
-                    "order. Drop each take on its shot on a live board when it is filmed.",
+            "body": f"All {count(len(film))} are to film. Export gives the shot list in the "
+                    "order of the cut. Group it by place, light and setup for the shoot.",
             "say": None, "also": also,
         }
     if not waiting:
@@ -1160,6 +1160,23 @@ def save_frame(out_dir: Path, shot_id: str, content_type: str, body: bytes) -> t
         ):
             target = round_no
             break
+    else:
+        # A run with no prompt file for this shot: the pictures come from outside. The
+        # new frame goes to the round after the shot's newest review, unless that review
+        # accepted it.
+        reviews = [
+            n for n, directory in round_dirs(out_dir, "critiques")
+            if (directory / f"{shot_id}.critique.json").exists()
+        ]
+        if reviews:
+            latest, err = load_json(
+                out_dir / "critiques" / f"round-{max(reviews)}" / f"{shot_id}.critique.json")
+            if not err and (latest or {}).get("verdict") == "ACCEPT":
+                return (409, {
+                    "error": f"The round {max(reviews)} frame for {shot_id} is accepted, so it "
+                             "stays as it is."
+                })
+            target = max(reviews) + 1
     reviewed = out_dir / "critiques" / f"round-{target}" / f"{shot_id}.critique.json"
     if reviewed.exists():
         return (409, {
@@ -1548,6 +1565,20 @@ def selftest() -> int:
         shutil.rmtree(drop / "critiques")
         fresh = save_frame(drop, "shot_02", "image/jpeg", png)
 
+        # A run with no prompt files: a new frame for a shot sent back goes to the next round.
+        outside_run = Path(tmp) / "no-prompts"
+        shutil.copytree(worked, outside_run)
+        shutil.rmtree(outside_run / "prompts")
+        last = max(n for n, d in round_dirs(outside_run, "critiques") if (d / "shot_02.critique.json").exists())
+        crit = outside_run / "critiques" / f"round-{last}" / "shot_02.critique.json"
+        crit_doc = json.loads(crit.read_text())
+        kept = save_frame(outside_run, "shot_02", "image/png", png) if crit_doc.get("verdict") == "ACCEPT" else (409, {})
+        crit_doc["verdict"] = "REVISE"
+        crit.write_text(json.dumps(crit_doc))
+        next_round = save_frame(outside_run, "shot_02", "image/png", png)
+        no_prompt_ok = (kept[0] == 409 and next_round[0] == 200
+                   and (outside_run / "frames" / f"round-{last + 1}" / "shot_02.png").exists())
+
         edited = Path(tmp) / "edited"
         shutil.copytree(worked, edited)
         with (edited / "shots.json").open("a") as handle:
@@ -1673,6 +1704,7 @@ def selftest() -> int:
         ("a missing shot's sketch says To shoot", (opt_by["shot_02"]["sketch"] or {}).get("label") == "To shoot"),
         ("an optional bridge's sketch says Transition, between the shots it joins",
          (opt_by["shot_03"]["sketch"] or {}).get("label") == "Transition" and opt_by["shot_03"]["sketch"]["bridge"] is True),
+        ("with no prompt files, a new frame for a shot sent back goes to the next round", no_prompt_ok),
         ("the sketch code is in the page, filled in", "var ShotSketch" in html_a and "/*__SKETCH__*/" not in html_a),
         ("the sketch code draws a panel for every sketch" + ("" if draws is not None else " (skipped: node is not installed)"), draws is not False),
     ]
