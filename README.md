@@ -44,11 +44,10 @@ approve. It still takes your taste.
 - **Uses AI for concepts and gaps.** Generate frames and clips to test an idea or fill a
   shot you cannot film. Not every generation is good, so a critic checks each one, only the
   misses are redone, and nothing runs until you approve the price.
-- **Plans long pieces.** A trailer, a film or a scene with dialogue is planned in scenes,
-  each with one place, one hour and one light. Every person, place and prop that comes
-  back gets a lock: one fixed sentence and one approved picture. The critic holds each
-  frame against its locks and its scene's master and records what it compared. This is
-  the first part: [what is built and what is not](docs/long-form.md).
+- **Plans long pieces.** A trailer, a film or a scene with dialogue is planned in scenes.
+  Every person, place and prop that comes back gets a lock, and the critic holds each
+  frame against it. This is the first part:
+  [what is built and what is not](docs/long-form.md).
 - **Lets you see and cut.** Every clip plays on the board. Move shots, trim clips, change
   the lines and render the cut in 16:9, 9:16, 4:5 and 1:1 with Remotion.
 - **Sets your type.** Six designed looks with motion, in your colours and fonts, or match the
@@ -57,8 +56,7 @@ approve. It still takes your taste.
   the shot size, the angle, the camera move and your line, in your colours. Your photo or a
   generated frame replaces the sketch when it arrives.
 - **Shares the plan.** A storyboard page, a client page you can print to PDF, stills, and a
-  deck you can work from in PowerPoint, Keynote or Google Slides: a cover, the scenes, one
-  slide per shot with the picture, the line, the voiceover and notes, and a script sheet.
+  deck you can work from in PowerPoint, Keynote or Google Slides.
 - **Hands off to your editor.** Export the cut as an edit decision list (CMX 3600) for
   Premiere or Resolve, the on-screen lines as timed captions, and a shot list for the crew.
   See [Export](docs/export.md).
@@ -82,24 +80,10 @@ from brief to clips and $2.34 of generation at fal's quoted prices.
 
 ## See it in Canvas
 
-![Recorded in Canvas, in eight steps: open Canvas and pick where to start; add a brand from its website; ask for a video in one sentence; the plan lands on the board; see the price and approve it; the critic checks every frame; move a shot and pin a note; cut it in every size.](docs/images/canvas-tour.webp)
-
 Recorded in the app, start to finish: open it, add your brand, ask for a video, approve the
 price, let the critic check the frames, move shots and pin notes, then cut every size.
-[Watch the 55-second film](https://whystrohm.com/blog/shotkit-canvas-one-real-run).
-
-## Done for you
-
-Shotkit is free, and it is the base of how WhyStrohm makes video. Our own setup runs more on
-top of it: more plugins, effects, sound and voice models. If you want that built for your
-brand, we set it up and run it: your brand, footage library and templates, finished videos in
-every size, and posting every month. [Talk to us](https://whystrohm.com/apply).
-
-## Long recordings
-
-Start a storyboard from a timecoded transcript (an SRT file) and add the MP4 recording.
-Canvas splits it into chapters and shots at the timecodes, plays each piece, and cuts any
-chapter straight from the recording. You can also start from a script, one shot per line.
+[Watch the 55-second film](https://whystrohm.com/blog/shotkit-canvas-one-real-run) ·
+[The eight steps as a loop](docs/images/canvas-tour.webp)
 
 ## Try Canvas
 
@@ -151,6 +135,12 @@ codex mcp add shotkit-canvas -- python3 "/path/to/shotkit-canvas/mcp.py"
 
 Codex can then list boards, read shots and notes, and make edits you can undo. For another
 port, pass `--env SHOTKIT_CANVAS_URL=http://127.0.0.1:PORT` before the `--`.
+
+### Long recordings
+
+Start a storyboard from a timecoded transcript (an SRT file) and add the MP4 recording.
+Canvas splits it into chapters and shots at the timecodes, plays each piece, and cuts any
+chapter straight from the recording. You can also start from a script, one shot per line.
 
 ### Install
 
@@ -278,6 +268,13 @@ board, a fictional software launch.
 [Connecting generators](docs/connecting-to-generators.md) ·
 [Changelog](CHANGELOG.md)
 
+## Done for you
+
+Shotkit is free, and it is the base of how WhyStrohm makes video. Our own setup runs more on
+top of it: more plugins, effects, sound and voice models. If you want that built for your
+brand, we set it up and run it: your brand, footage library and templates, finished videos in
+every size, and posting every month. [Talk to us](https://whystrohm.com/apply).
+
 ## Feedback
 
 Show us what you make, tell us what broke or what you want next.
@@ -292,5 +289,4 @@ and [SECURITY.md](SECURITY.md). Apache 2.0, see [LICENSE](LICENSE) and [NOTICE](
 license does not grant rights to the Shotkit or WhyStrohm names.
 
 Yuri Strohm made Shotkit at [WhyStrohm](https://whystrohm.com). OpenAI Codex and Anthropic
-Claude helped with the code and review. Shotkit plans, checks and cuts; if you want the video
-finished, edited and posted every month, [that is what WhyStrohm does](https://whystrohm.com/apply).
+Claude helped with the code and review.
