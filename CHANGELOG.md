@@ -4,6 +4,12 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-01
+
+Long form, part 1: plan a trailer, a film or a scene in scenes, hold it with locks, and
+record what every frame was checked against. Every format change is additive. A 3.8 run
+passes every tool unchanged.
+
 ### Added
 
 - **Long form: trailers, films and scenes.** A new skill, `long-form-architect`, plans a

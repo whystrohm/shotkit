@@ -24,8 +24,8 @@ It runs on your Mac, with Claude Code or Codex, and your own keys.</p>
   <a href="#use-canvas-from-codex">Codex</a>
 </p>
 
-<p align="center"><strong>New in 3.8:</strong> a sketch on every card from the first run, a deck you can work from,<br>
-six designed looks in Canvas, and plans from your own photos and clips. Free and open source. <a href="https://github.com/whystrohm/shotkit/releases">Get it</a></p>
+<p align="center"><strong>New in 3.9:</strong> plan a trailer, a film or a scene. Scenes, camera coverage, and a lock<br>
+for every person, place and prop that comes back. Free and open source. <a href="https://github.com/whystrohm/shotkit/releases">Get it</a> · <a href="docs/long-form.md">How long form works</a></p>
 
 ## What it does
 
@@ -44,6 +44,11 @@ approve. It still takes your taste.
 - **Uses AI for concepts and gaps.** Generate frames and clips to test an idea or fill a
   shot you cannot film. Not every generation is good, so a critic checks each one, only the
   misses are redone, and nothing runs until you approve the price.
+- **Plans long pieces.** A trailer, a film or a scene with dialogue is planned in scenes,
+  each with one place, one hour and one light. Every person, place and prop that comes
+  back gets a lock: one fixed sentence and one approved picture. The critic holds each
+  frame against its locks and its scene's master and records what it compared. This is
+  the first part: [what is built and what is not](docs/long-form.md).
 - **Lets you see and cut.** Every clip plays on the board. Move shots, trim clips, change
   the lines and render the cut in 16:9, 9:16, 4:5 and 1:1 with Remotion.
 - **Sets your type.** Six designed looks with motion, in your colours and fonts, or match the
@@ -217,6 +222,14 @@ Two real WhyStrohm runs. Each picture opens the live board.
 | How we work · made in Canvas · 16:9 | Media Tsunami · 16:9 |
 |---|---|
 | [![The How we work board](docs/images/example-whystrohm-how-we-work.jpg)](https://whystrohm.com/shotkit/examples/whystrohm-how-we-work/board.html) | [![The Media Tsunami board](docs/images/example-whystrohm-media-tsunami.jpg)](https://whystrohm.com/shotkit/examples/whystrohm-media-tsunami/board.html) |
+
+**The Orchard: a long piece, planned and checked.** An invented scene in three parts: 14 shots,
+6 locks, two rounds of pictures and a review of every frame, with the lock pictures each one
+was held against. The pictures were made by an outside image model. Shotkit planned, drew,
+tracked and checked them. It ships in the repo:
+`tools/sk board skills/long-form-architect/examples/the-orchard-three-scenes --serve --open`
+
+![The Orchard board: three scenes, each with its hour, light and people, and 14 shots with their verdicts.](docs/images/example-the-orchard.jpg)
 
 <details>
 <summary>Under the hood</summary>
