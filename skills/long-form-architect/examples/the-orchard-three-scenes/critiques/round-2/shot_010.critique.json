@@ -1,0 +1,85 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 2,
+  "created_at": "2026-12-01T13:14:35Z",
+  "shot_id": "shot_010",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-2/shot_010.jpg",
+  "image_sha256": "6493c5aa536ccd4dbed0fad798cf1f0d136482a0e9feb33354fc15c4794c5042",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_mara",
+      "image_ref": "locks/lock_mara.jpg",
+      "image_sha256": "ad7c9013a11797f33eebf0fbbe6cf215c73121e50ba361e43f61c57b4afc46bf",
+      "holds": true,
+      "note": "same face in profile, hair, coat and jumper"
+    },
+    {
+      "kind": "lock",
+      "id": "lock_kitchen",
+      "image_ref": "locks/lock_kitchen.jpg",
+      "image_sha256": "68bc8b801329d3c84f4e42d00315ebb9c911226eefb84dc5f9e317cb780e2a09",
+      "holds": false,
+      "note": "not named by the shot; it is the scene's place. The window is a different window"
+    },
+    {
+      "kind": "master",
+      "id": "shot_003",
+      "image_ref": "frames/round-2/shot_003.jpg",
+      "image_sha256": "441eb40c26d934b25b13966c455ca2f9535a01ee03171f0ef8b0f8295108c589",
+      "holds": false,
+      "note": "window is small, flat and bare; the master's is wide, deep and three by three with a crock and apples"
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_009",
+      "image_ref": "frames/round-2/shot_009.jpg",
+      "image_sha256": "69c8b07aafc6f0ca1887aee206af30e6f71499fd8dd903152e594a0c1b5bda25",
+      "holds": false,
+      "note": "shot_009 looks through the three-by-three window; this frame shows a three-light window"
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_011",
+      "image_ref": "frames/round-2/shot_011.jpg",
+      "image_sha256": "39ed7c10ea0cefa9eb99854631871982365d1ffc3c57b65e8e4e7a453c3e70ab",
+      "holds": false,
+      "note": "shot_011 has the master's window at frame left; this frame does not"
+    }
+  ],
+  "verdict": "REVISE",
+  "confidence": "MEDIUM",
+  "working": [
+    "Same woman as lock_mara in profile: the nose and jaw, grey at the temple, navy coat, grey jumper.",
+    "She is on the right by the door and faces frame left toward the window wall, which follows shot_008.",
+    "Range alcove, two coats on hooks and the plank door sit in the master's order. A warm pool from the lamp lies on the table at the left.",
+    "Three small fires show in the glass."
+  ],
+  "issues": [
+    {
+      "layer": "Continuity",
+      "severity": "major",
+      "note": "lock_kitchen, the master shot_003 and shot_009 all show one kitchen window: wide, three panes by three, set deep in the wall, with a stone sill, a crock of spoons and a bowl of apples, level with the table. Here, at the far left of frame, the window is small and flat with three upright lights in a pale surround, no sill and nothing on it, far across the room. shot_009 is the cut before and fills the frame with the three-by-three window, so the cut shows two different windows. Mara also has her back against the door; the master has her a pace into the room at the table.",
+      "fix_type": "prompt-level",
+      "fix": "Describe the master's window in the prompt: 'wide deep-set window, three panes by three, stone sill with a crock of wooden spoons and a bowl of apples'. Give shot_003 and shot_009 as references. Stand her a pace in from the door."
+    },
+    {
+      "layer": "Shot Spec",
+      "severity": "minor",
+      "note": "The spec asks for a close-up with the fires small in the glass beside her face. This is a wide-lens medium close-up in profile with the whole room in view, and the glass is at the opposite edge of the frame from her face.",
+      "fix_type": "prompt-level",
+      "fix": "In the same remake ask for '85mm close-up, her face in the right half of frame, the window large and soft beside it with three or four fires in the panes'."
+    }
+  ]
+}

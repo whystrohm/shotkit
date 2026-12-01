@@ -122,8 +122,38 @@ issue. A break is `major` or `blocking`, and the issue names the lock and says w
 differs: "lock_tomas: the darn is on the right elbow, the lock picture has it on the
 left."
 
-Do not compare against a lock that has no picture yet, and say in the markdown that you
-could not.
+Do not compare against a lock that has no picture yet. Say that you could not: in the
+markdown, and in the JSON as `"meta": {"not_compared": ["lock_look"]}`.
+
+Rules for the cases that come up:
+
+- **The picture is what you compare with, not the sentence.** If the lock's sentence
+  names a feature its picture does not show (a darned elbow that is not there), that is
+  a fault of the lock. Log it once as a `minor` Series Lock issue whose fix is to make
+  the lock picture again or change the sentence. Do not fail frames for it.
+- **A scene with no master** is held to the scene's own `light`, `weather` and `who`.
+  A side named there ("from the right") is the side of the screen.
+- **A break between two frames belongs to one of them.** Put `"holds": false` on the
+  frame that departs from the lock or the master. The frame beside it gets
+  `"holds": true` and a note. Otherwise a good frame is sent back for its neighbour's
+  fault. The same goes for a frame that is right where its master is wrong: the lock
+  picture decides, the frame holds, and the note names the master as the one at fault.
+- **One cause is one issue.** A mirrored layout that breaks both the lock and the
+  master is one Continuity issue. Mark both entries as not holding and name both in the
+  note. Counting it twice can turn a REVISE into a REJECT.
+- **A detail the framing hides is not an issue.** A close shot of a face cannot show an
+  elbow. Say "not in frame" in the entry's note and raise nothing.
+- **A break the plan asks for.** If the shot's own description pulls a person out of
+  the place the scene gives them, the frame still fails, and the fix names the plan:
+  change the shot's description or add a shot of them moving.
+- **Neighbours are shots of the same scene.** Across a change of scene only state and
+  costume carry over. You may also list a frame that is not next to this one, or a lock
+  the shot shows without naming it (a window, a coat). Say why in the note.
+- **Part of a person is still that person.** A hand, a back, a shoulder is judged
+  against the lock picture on what can be seen, and the note says what was in frame.
+- **Words on a prop.** Lines that are not words are a `minor` issue on a still that
+  stands in for a shot to be filmed. On a generated shot that will be in the piece, and
+  where a viewer could read them, they are a hard fail.
 
 ### Step 3. Map issues to fixes
 
@@ -157,7 +187,7 @@ Be honest about uncertainty:
 | LOW | Only the image, intent is inferred; verdict is your best guess |
 
 HIGH is a factual claim about what you had, not a mood. `validate_critique.py`
-rejects a `1.1` critique that claims HIGH while `shot_id`, `brand_lock_ref`, or
+rejects a critique at `1.1` or later that claims HIGH while `shot_id`, `brand_lock_ref`, or
 `prompt_ref` is null, because that combination says the three inputs HIGH depends on were
 not there.
 

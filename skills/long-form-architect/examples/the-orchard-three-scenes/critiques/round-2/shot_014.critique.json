@@ -1,0 +1,46 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 2,
+  "created_at": "2026-12-01T13:14:35Z",
+  "shot_id": "shot_014",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-2/shot_014.jpg",
+  "image_sha256": "696841ae4b6709ae5bd16c8889337a73fac6183dced30bb4a8b1b1f9752c1972",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_farm",
+      "image_ref": "locks/lock_farm.jpg",
+      "image_sha256": "70c7e6017eeb16ee0d997a7ba3cd2e848e8dc0b7e1fc61e73b5a2ae972cde4fe",
+      "holds": true,
+      "note": "same house, wall, slope and track, seen from above"
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_013",
+      "image_ref": "frames/round-2/shot_013.jpg",
+      "image_sha256": "aca9fbb57d662eed9aa29c21a2ecf425b2390edb61e2e02b4319b8e126d9f594",
+      "holds": true,
+      "note": "house and the two fires agree; shot_013 is graded black and this is blue, noted on shot_013"
+    }
+  ],
+  "verdict": "ACCEPT",
+  "confidence": "MEDIUM",
+  "working": [
+    "The house at the top left is the lock_farm house: stone, slate roof, a chimney at each end, a drystone wall beside it, bare trees on the slope and the track curving down.",
+    "Two fires burn just below the house at the top of the slope, apart from the many in the valley, as the shot asks.",
+    "The valley fires sit in lines along the orchard rows and vary in size. Smoke lies low and flat. Frost shows on the near ground.",
+    "High, wide and still. It closes on the place as shot_001 opened on it."
+  ],
+  "issues": []
+}

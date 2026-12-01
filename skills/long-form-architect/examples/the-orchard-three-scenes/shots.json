@@ -49,11 +49,13 @@
       "who": [
         {
           "lock": "lock_tomas",
-          "side": "left"
+          "side": "left",
+          "where": "seated at the table"
         },
         {
           "lock": "lock_mara",
-          "side": "right"
+          "side": "right",
+          "where": "standing on the door side of the table"
         }
       ],
       "purpose": "The sale is fair and he will not say no. The frost says it for him."
@@ -121,7 +123,7 @@
       "id": "lock_letter",
       "kind": "prop",
       "name": "The offer",
-      "sentence": "One sheet of heavy cream paper folded in three, typed, with a blue letterhead, lying on the pine table."
+      "sentence": "One sheet of heavy cream paper, typed, with a small blue letterhead at the top left, lying open and flat on the pine table with two creases across it."
     }
   ],
   "shots": [
@@ -180,7 +182,7 @@
       "framing": "WS",
       "angle": "eye-level",
       "motion": "static",
-      "subject": "Tomas sits at the table with the folded letter in front of him. Mara comes in from the door on the right and stays standing.",
+      "subject": "Tomas sits at the table with the letter open in front of him. Mara comes in from the door on the right and stays standing.",
       "vo": null,
       "rationale": "The master. Him seated on the left, her standing on the right, the letter between them.",
       "source": {

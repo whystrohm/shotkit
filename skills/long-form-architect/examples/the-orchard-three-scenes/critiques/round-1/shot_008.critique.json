@@ -1,0 +1,70 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 1,
+  "created_at": "2026-12-01T13:15:53Z",
+  "shot_id": "shot_008",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-1/shot_008.jpg",
+  "image_sha256": "a3bbc7ebf84582ccaa7d381e713c3d13875cbe7ebdfcc6e9330be8090cf222ca",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_mara",
+      "image_ref": "locks/superseded/lock_mara.jpg",
+      "image_sha256": "0a8a77205181f8c7c35c912b6d8eec6a793b5984b863b0aff01acf66c871cfb3",
+      "holds": true,
+      "note": "Same face, grey at the left temple, coat, jumper, chain. Hair is wavier and pushed back."
+    },
+    {
+      "kind": "master",
+      "id": "shot_003",
+      "image_ref": "frames/round-1/shot_003.jpg",
+      "image_sha256": "cb9f65a5ae23378dc995c55e34e39498e30b30b36fefe0a632ddba9b3d079db2",
+      "holds": true,
+      "note": "Same door with its strap hinge, same hooks to the left, she stands on the right in the same dim light."
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_007",
+      "image_ref": "frames/round-1/shot_007.jpg",
+      "image_sha256": "40b3630e60118b6c5a4303ab4d54854e5e0065a3d5eee94410cc9b9171a38351",
+      "holds": true,
+      "note": "He looks right, she is on the right and turns left: the cut joins."
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_009",
+      "image_ref": "frames/round-1/shot_009.jpg",
+      "image_sha256": "8efc2b20fd7a94fe42dafaad8a770e483b39962568431fd5a12605213497a574",
+      "holds": true,
+      "note": "Her head turns left to the window and the next frame is the view out."
+    }
+  ],
+  "verdict": "ACCEPT",
+  "confidence": "MEDIUM",
+  "working": [
+    "Same woman as the lock picture: the face, the grey at her left temple, the navy coat with collar and zip, the grey jumper, the thin chain.",
+    "She stands in front of the plank door with the two coats on their hooks to the left of it, where the master puts her.",
+    "Head turned to frame left, toward the window wall. Eyes off the lens, mouth shut.",
+    "Dim soft light from the left, the level the master gives her. Shallow focus."
+  ],
+  "issues": [
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "lock_mara: her hair is wavy and pushed back off the forehead. The lock picture and shot_002 have straighter hair that falls over the forehead. The grey at her left temple is right and the face is the same, so it holds.",
+      "fix_type": "prompt-level",
+      "fix": "No change for this alone. If the frame is made again, add 'short straight tousled hair falling over the forehead, grey only at the left temple' and give the lock picture."
+    }
+  ]
+}

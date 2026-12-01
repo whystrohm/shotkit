@@ -30,6 +30,7 @@ FAILS here. So does a 1.1 critique that records an image hash and no image path.
 Usage:
     python tools/validate_critique.py path/to/critique.json [...]
     python tools/validate_critique.py path/to/output-dir      # every critique in the tree
+    python tools/validate_critique.py output/critiques/round-2   # one round's folder
     python tools/validate_critique.py --examples              # bundled fixtures
     python tools/validate_critique.py --selftest              # prove the gates fire
 """
@@ -440,7 +441,8 @@ def _collect(args: list[str]) -> list[Path] | None:
     for raw in args:
         path = Path(raw)
         if path.is_dir():
-            found = critique_paths(path)
+            # an output tree, or one folder of critiques such as critiques/round-2
+            found = critique_paths(path) or sorted(path.glob("*.critique.json"))
             if not found:
                 print(f"  FAIL  {raw}")
                 print("        - no critique files found in this output tree")

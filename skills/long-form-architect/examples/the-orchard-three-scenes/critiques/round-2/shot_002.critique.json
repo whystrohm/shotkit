@@ -1,0 +1,69 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 2,
+  "created_at": "2026-12-01T13:14:35Z",
+  "shot_id": "shot_002",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-2/shot_002.jpg",
+  "image_sha256": "fad40ab720cdcac97df078653903a7f3aa7f11b523b401fd3b000a8d30a9ca3a",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_mara",
+      "image_ref": "locks/lock_mara.jpg",
+      "image_sha256": "ad7c9013a11797f33eebf0fbbe6cf215c73121e50ba361e43f61c57b4afc46bf",
+      "holds": true,
+      "note": "same face, hair, coat, jumper and chain; the grey at the temple is fainter"
+    },
+    {
+      "kind": "lock",
+      "id": "lock_farm",
+      "image_ref": "locks/lock_farm.jpg",
+      "image_sha256": "70c7e6017eeb16ee0d997a7ba3cd2e848e8dc0b7e1fc61e73b5a2ae972cde4fe",
+      "holds": true,
+      "note": "same house, trees and track; the layout is mirrored, see the first issue"
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_001",
+      "image_ref": "frames/round-1/shot_001.jpg",
+      "image_sha256": "d1d9c5dc1851ee517fc0d03da34326d6673d521b0e1866a71e7105d95572a654",
+      "holds": false,
+      "note": "house and last light are frame right in shot_001 and frame left here"
+    }
+  ],
+  "verdict": "REVISE",
+  "confidence": "MEDIUM",
+  "working": [
+    "Same woman as lock_mara: the face, the freckles, short dark hair, navy coat over a grey knitted jumper, the thin chain at the collarbone.",
+    "The house is the lock_farm house: stone, slate roof, a chimney at each end, three windows on the long wall. The old bare apple trees and the rutted track with standing water match too.",
+    "The action reads: one hand still on the car door, head turned away from it toward the rows, breath showing in the cold.",
+    "Framed from the hip up at eye level, as the shot asks. She does not look at the camera."
+  ],
+  "issues": [
+    {
+      "layer": "Continuity",
+      "severity": "major",
+      "note": "scene_01 gives the light as the last light in the sky behind the house, from the right. Here the house and the glow are at the top left of frame and the warm edge is on the left side of her hair. In shot_001 and in lock_farm the house and the glow are at the right and the rows are to the left of the car. The house shows the same faces as in shot_001 (gable at its right end), so this is not a view from the far side: the layout is mirrored. She looks frame right down rows that shot_001 puts on the left.",
+      "fix_type": "prompt-level",
+      "fix": "Remake with the house and the last light at the top right of frame behind her, so the warm edge falls on the right side of her head, and with the rows on the side shot_001 gives them. Write 'last light from frame right' in the prompt. A flop in post would fix the light but put Mara right of centre, and scene_01 gives her the left."
+    },
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "lock_mara: the lock has a clear silver streak in front of the ear. Here the temple shows a few lighter strands that the warm edge light turns brown. It still reads as her.",
+      "fix_type": "post-level",
+      "fix": "Leave as is, or lift the grey streak in front of the ear in retouch."
+    }
+  ]
+}

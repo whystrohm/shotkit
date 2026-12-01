@@ -17,7 +17,7 @@ Dusk into dark. Light: the window on the left, blue and fading, and the green la
 
 | Shot | Time | Setup | Size, lens | What happens | Line | Source |
 |---|---|---|---|---|---|---|
-| 003 | 0:10 to 0:18 | master | WS, 28 mm | Tomas sits at the table with the folded letter in front of him. Mara comes in from the door on the right and stays standing. |  | to film |
+| 003 | 0:10 to 0:18 | master | WS, 28 mm | Tomas sits at the table with the letter open in front of him. Mara comes in from the door on the right and stays standing. |  | to film |
 | 004 | 0:18 to 0:23 | over-shoulder | MCU, 40 mm | Past Mara's shoulder onto Tomas. He does not look up from the letter until the last word. | TOMAS: "You read it, then." | to film |
 | 005 | 0:23 to 0:28 | over-shoulder | MCU, 40 mm | Past Tomas's shoulder onto Mara. She answers quickly, as if she had the line ready in the car. | MARA: "It's a fair price." | to film |
 | 006 | 0:28 to 0:31 | insert | ECU, 85 mm | The letter on the table. Tomas lays his hand flat on it and leaves it there. |  | to film |

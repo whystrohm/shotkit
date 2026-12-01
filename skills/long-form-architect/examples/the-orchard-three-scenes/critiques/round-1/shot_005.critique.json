@@ -1,0 +1,77 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 1,
+  "created_at": "2026-12-01T13:15:53Z",
+  "shot_id": "shot_005",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-1/shot_005.jpg",
+  "image_sha256": "d4fd152f6da1c2ceecc6a16dfd4794e5e95856e57617183a55a6a8ade52bc533",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_mara",
+      "image_ref": "locks/superseded/lock_mara.jpg",
+      "image_sha256": "0a8a77205181f8c7c35c912b6d8eec6a793b5984b863b0aff01acf66c871cfb3",
+      "holds": true,
+      "note": "Same face, grey at the left temple, coat, jumper, chain. Hair is wavier and the coat reads brown under the warm grade."
+    },
+    {
+      "kind": "lock",
+      "id": "lock_tomas",
+      "image_ref": "locks/superseded/lock_tomas.jpg",
+      "image_sha256": "760966b7457815c871544a1b3aaf5ce68aef115b1a93cda0fb2435b3d4af1425",
+      "holds": true,
+      "note": "Back of his head and shoulder, out of focus: grey hair, brown knit, dark collar. The elbow is out of frame."
+    },
+    {
+      "kind": "master",
+      "id": "shot_003",
+      "image_ref": "frames/round-1/shot_003.jpg",
+      "image_sha256": "cb9f65a5ae23378dc995c55e34e39498e30b30b36fefe0a632ddba9b3d079db2",
+      "holds": true,
+      "note": "Same door and hooks behind her, she stands on the right, light from the lamp side. Warmer and with no blue; a grade."
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_004",
+      "image_ref": "frames/round-1/shot_004.jpg",
+      "image_sha256": "435a523656ec2eabddc5fbfe6db368cd21dc50d8775a5e897d37348e2db62b46",
+      "holds": true,
+      "note": "Its partner. Same side of the line, eye heights agree."
+    }
+  ],
+  "verdict": "ACCEPT",
+  "confidence": "MEDIUM",
+  "working": [
+    "Same woman as the lock picture: the face, the grey at her left temple, the dark coat with its wide collar and zip, the grey jumper, the thin chain.",
+    "The camera stays on the master's side of the line: Tomas's head and shoulder at the left edge, Mara on the right, the door behind her and the two coats on their hooks to the left of it.",
+    "She stands. The hooks sit level with the top of her head, as in the master, and she looks down at him.",
+    "Mouth open on the line, eyes on him and off the lens. Focus is shallow and the light comes from the lamp side, frame left."
+  ],
+  "issues": [
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "Against shot_003 and shot_008 the whole frame is amber, with no blue from the window, and the light on her is warmer. In the master she stands in dim cool light at the edge of the lamp. Her navy coat reads brown here.",
+      "fix_type": "post-level",
+      "fix": "Grade toward the master: pull the orange down, cool the shadows, bring the coat back to navy black."
+    },
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "lock_mara: her hair is wavy and pushed back off the forehead. The lock picture and shot_002 have straighter hair that falls over the forehead. The grey at her left temple is right and the face is the same, so it holds.",
+      "fix_type": "prompt-level",
+      "fix": "No change for this alone. If the frame is made again, add 'short straight tousled hair falling over the forehead, grey only at the left temple' and give the lock picture."
+    }
+  ]
+}

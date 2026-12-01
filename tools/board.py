@@ -768,6 +768,16 @@ def next_step(shots: list[dict], generators: list[str], rounds: int, media: list
                         f"seconds for {'it' if len(own) == 1 else 'them'}, crop, or drop {'it' if len(own) == 1 else 'them'} from the cut.{aside}",
                 "say": None,
             }
+        unprompted = [s["id"] for s in shots if s["status"] == "revise" and not s["prompts"]]
+        if unprompted and len(unprompted) == len(by["revise"]):
+            # pictures made outside Shotkit, or stills that stand in for shots to film: no prompt file to rewrite
+            return {
+                "title": "Make these frames again",
+                "body": f"{count(len(unprompted))} came back for another pass: {', '.join(unprompted)}. "
+                        f"No prompt file is part of this run, so each shot's check is the brief: it says what "
+                        f"differs and what to change. The new frames go in the next round.{aside}",
+                "say": "List what each REVISE shot needs, in order, then update the board when the new frames are in.",
+            }
         open_ids = []
         for shot in shots:
             if shot["status"] != "revise":

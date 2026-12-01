@@ -38,7 +38,7 @@ Mara drives up to the farm at dusk. She looks at the trees before she looks at t
 | Tomas | seventy, white stubble, brown jumper with a darned elbow, earth in his hands |
 | The farm | stone house, slate roof, long rows of old bare apple trees on a slope |
 | The kitchen | pine table, black range, one window on the left, one green lamp |
-| The offer | one sheet of cream paper folded in three, blue letterhead |
+| The offer | one sheet of cream paper, open and flat, two creases, blue letterhead at the top left |
 
 Mara puts on her father's spare wax coat from scene 3 on.
 

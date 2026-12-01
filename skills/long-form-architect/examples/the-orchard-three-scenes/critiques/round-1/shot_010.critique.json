@@ -1,0 +1,92 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 1,
+  "created_at": "2026-12-01T13:15:53Z",
+  "shot_id": "shot_010",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-1/shot_010.jpg",
+  "image_sha256": "ab281203378661e687169b231df92438d7010923e9bf41b39a22c9d32f5e83ee",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_mara",
+      "image_ref": "locks/superseded/lock_mara.jpg",
+      "image_sha256": "0a8a77205181f8c7c35c912b6d8eec6a793b5984b863b0aff01acf66c871cfb3",
+      "holds": true,
+      "note": "Same face in profile, chain and jumper. Hair is curlier and greyer than the lock picture."
+    },
+    {
+      "kind": "lock",
+      "id": "lock_kitchen",
+      "image_ref": "locks/lock_kitchen.jpg",
+      "image_sha256": "68bc8b801329d3c84f4e42d00315ebb9c911226eefb84dc5f9e317cb780e2a09",
+      "holds": true,
+      "note": "The shot does not name it; compared for the window. Small panes and a deep reveal agree. The bars are heavier and more weathered than in the lock picture."
+    },
+    {
+      "kind": "master",
+      "id": "shot_003",
+      "image_ref": "frames/round-1/shot_003.jpg",
+      "image_sha256": "cb9f65a5ae23378dc995c55e34e39498e30b30b36fefe0a632ddba9b3d079db2",
+      "holds": false,
+      "note": "The master has her standing by the door at the right of the room. Here she is at the window on the left wall."
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_009",
+      "image_ref": "frames/round-1/shot_009.jpg",
+      "image_sha256": "8efc2b20fd7a94fe42dafaad8a770e483b39962568431fd5a12605213497a574",
+      "holds": true,
+      "note": "Small fires in a dark valley in both. Bars here, none in shot_009."
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_011",
+      "image_ref": "frames/round-1/shot_011.jpg",
+      "image_sha256": "3115e88fb129500b07c361c1bbe524451a47d31112d26a21ccea788d565e3754",
+      "holds": false,
+      "note": "In shot_011 she is by the door again with no shot of her walking back."
+    }
+  ],
+  "verdict": "REVISE",
+  "confidence": "MEDIUM",
+  "working": [
+    "Same face as the lock picture, in profile: the nose, the jaw, the lined eye, the thin chain, the grey jumper at the neck.",
+    "Three small orange fires sit in the dark glass at the lower left, beside her face, as the shot asks.",
+    "She faces frame left, the way she turned in shot_008, eyes on the valley and off the lens, mouth open on the line.",
+    "Blue dusk in the panes against the warm light on her face. Shallow focus."
+  ],
+  "issues": [
+    {
+      "layer": "Continuity",
+      "severity": "major",
+      "note": "Against shot_003: the master puts Mara standing on the door side of the table, at the right of the room. Here her face is a hand's width from the glass of the window, which is on the left wall behind Tomas's chair. No shot shows her cross the room, and in shot_011 she is back by the door.",
+      "fix_type": "prompt-level",
+      "fix": "Keep her at the door. Frame her close from inside the room so the window is a soft blue shape far behind her at frame left with the fires as small points in it. If she is meant to walk to the window, the plan needs a shot of her crossing and shot_011 has to start from the window."
+    },
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "lock_mara: the hair is curlier and grey runs through the top and side, not only the temple. In shot_008, two shots earlier, it is dark with grey at the temple.",
+      "fix_type": "prompt-level",
+      "fix": "Add 'short dark hair, grey only at the left temple' and give the lock picture."
+    },
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "Her face is lit warm orange and the coat collar reads brown. In shot_008 she is in dim neutral light and the coat is navy.",
+      "fix_type": "post-level",
+      "fix": "Take the orange down on the face and collar to the level of shot_008."
+    }
+  ]
+}

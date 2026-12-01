@@ -1,0 +1,85 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 2,
+  "created_at": "2026-12-01T13:14:35Z",
+  "shot_id": "shot_006",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-2/shot_006.jpg",
+  "image_sha256": "67f236905d66ba168e84c73918f49f6f46077f032850c18dff5a5255450a6ed4",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_letter",
+      "image_ref": "locks/lock_letter.jpg",
+      "image_sha256": "1e2813498faad05b0b9debfd630bf0d0fefed4b5273a06da2407e25a0886e939",
+      "holds": true,
+      "note": "same sheet, letterhead, creases and table knot"
+    },
+    {
+      "kind": "lock",
+      "id": "lock_tomas",
+      "image_ref": "locks/lock_tomas.jpg",
+      "image_sha256": "80f462bfc85815975f6f5f21815dc208c97f7e8b22a5e9a5614d3b424079a372",
+      "holds": false,
+      "note": "the hand is slim and clean; the lock hands are heavy with earth in the creases"
+    },
+    {
+      "kind": "master",
+      "id": "shot_003",
+      "image_ref": "frames/round-2/shot_003.jpg",
+      "image_sha256": "441eb40c26d934b25b13966c455ca2f9535a01ee03171f0ef8b0f8295108c589",
+      "holds": true,
+      "note": "lamp, letter and the side his arm comes from agree"
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_005",
+      "image_ref": "frames/round-2/shot_005.jpg",
+      "image_sha256": "fef01e0d04448df8d23be1ef00275230cee5cb58bc2754a1dc7dadd59be411c1",
+      "holds": true,
+      "note": "same green lamp and table"
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_007",
+      "image_ref": "frames/round-2/shot_007.jpg",
+      "image_sha256": "0c2d01c960413ee773bea04eea05ea280e19c5e16b0b1537feb3a32ffb602c0a",
+      "holds": true,
+      "note": "same lamp; cuff and jumper agree"
+    }
+  ],
+  "verdict": "REVISE",
+  "confidence": "MEDIUM",
+  "working": [
+    "The sheet is lock_letter: cream paper, blue sprig and rule at the top left, typed lines, two creases, and the same knot in the table to its right.",
+    "The green lamp is at the upper left of the letter, as in the lock and where the master places it. A trace of blue window light shows at the top left.",
+    "The hand has four fingers and a thumb and lies flat. It is a left hand coming in from frame left, which fits where Tomas sits.",
+    "The brown ribbed cuff matches the jumper."
+  ],
+  "issues": [
+    {
+      "layer": "Continuity",
+      "severity": "major",
+      "note": "lock_tomas: the lock hands are heavy and thick-fingered with dark earth in the knuckles and creases. The hand here is slimmer and smooth, with clean trimmed nails and no earth. In shot_004, two shots earlier, his hands are broad and deeply creased. At this size the hand reads as a younger, cleaner man's, and the hand is the whole of Tomas in this frame.",
+      "fix_type": "prompt-level",
+      "fix": "Put the lock sentence in verbatim: 'heavy hands with earth in the creases'. Add 'thick fingers, swollen knuckles, soil in the creases and under the nails'. Give lock_tomas.jpg to the generator as the reference for the hand."
+    },
+    {
+      "layer": "Technical",
+      "severity": "minor",
+      "note": "The typed lines at the top of the sheet are sharp enough to read and they are not words ('Daaa cotrrrs. moossa'). An insert this close invites reading.",
+      "fix_type": "post-level",
+      "fix": "Set real typed copy onto the sheet in comp, and use the same copy in shot_012."
+    }
+  ]
+}

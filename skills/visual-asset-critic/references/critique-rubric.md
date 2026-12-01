@@ -29,6 +29,10 @@ Hard fail on Series Lock = REJECT (continuity break) or REVISE if specific fix a
 | Check | Pass | Soft fail | Hard fail |
 |---|---|---|---|
 | Framing | Matches spec (ECU/CU/MS/etc.) | One step off (e.g. MS instead of MCU) | Two+ steps off |
+
+Framing steps, tightest first: ECU, CU, MCU, MS, MLS, WS, EWS. A frame cut at mid-thigh is
+MLS. Count steps along that list.
+
 | Angle | Matches spec | Slight angle variation | Wrong angle (low when spec was eye-level) |
 | Subject action | Matches `subject` description | Subject doing similar but slightly different action | Subject doing wrong action |
 | Depth of field | Matches if specified | Slight DOF variation | Deep when shallow was specified |
@@ -97,6 +101,8 @@ this way, and only this way:
 | Rubric result | Severity | Why |
 |---|---|---|
 | Soft fail on any layer | `minor` | Post can absorb it. `fix_type` is usually `post-level` |
+| Hard fail that a crop or a grade fully fixes | `minor` | The fix costs nothing and loses nothing. `fix_type` is `post-level`. If the crop would lose something the shot needs, it is not a full fix |
+| Soft fail that only a new picture would fix | `minor` | Severity follows what the viewer sees, not what the fix costs. Say `re-roll` in `fix_type` and leave it to the maker |
 | Hard fail **with** a clear fix path | `major` | A prompt change or a re-roll resolves it |
 | Hard fail on Brand Lock or Series Lock **with no** fix path | `blocking` | Nothing downstream recovers this |
 | Any defect that makes the asset unusable | `blocking` | Same, regardless of layer |
@@ -119,7 +125,8 @@ and the disagreement is the reason the threshold is now a number.
 
 Soft fails are noted but don't change the verdict on their own. If you have three or more of
 them, look again: a cluster of soft fails usually means one of them is really a hard fail
-you talked yourself out of.
+you talked yourself out of. If none is after the second look, the verdict stands, and
+the `working` list says the frame was looked at twice.
 
 ## Speed bumps to remember
 

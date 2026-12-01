@@ -1,0 +1,92 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 2,
+  "created_at": "2026-12-01T13:14:35Z",
+  "shot_id": "shot_013",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-2/shot_013.jpg",
+  "image_sha256": "aca9fbb57d662eed9aa29c21a2ecf425b2390edb61e2e02b4319b8e126d9f594",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_tomas",
+      "image_ref": "locks/lock_tomas.jpg",
+      "image_sha256": "80f462bfc85815975f6f5f21815dc208c97f7e8b22a5e9a5614d3b424079a372",
+      "holds": true,
+      "note": "bald crown, white side hair and stubble agree; the jumper is under his coat"
+    },
+    {
+      "kind": "lock",
+      "id": "lock_mara",
+      "image_ref": "locks/lock_mara.jpg",
+      "image_sha256": "ad7c9013a11797f33eebf0fbbe6cf215c73121e50ba361e43f61c57b4afc46bf",
+      "holds": true,
+      "note": "back to camera and about 90 px tall; hair, build and the green coat state agree; the navy coat under it cannot be seen"
+    },
+    {
+      "kind": "lock",
+      "id": "lock_farm",
+      "image_ref": "locks/lock_farm.jpg",
+      "image_sha256": "70c7e6017eeb16ee0d997a7ba3cd2e848e8dc0b7e1fc61e73b5a2ae972cde4fe",
+      "holds": true,
+      "note": "old bare apple trees on sloping grass, house faint at the upper left"
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_014",
+      "image_ref": "frames/round-2/shot_014.jpg",
+      "image_sha256": "696841ae4b6709ae5bd16c8889337a73fac6183dced30bb4a8b1b1f9752c1972",
+      "holds": true,
+      "note": "the two fires near the house agree; this frame is black where shot_014 is blue"
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_011",
+      "image_ref": "frames/round-2/shot_011.jpg",
+      "image_sha256": "39ed7c10ea0cefa9eb99854631871982365d1ffc3c57b65e8e4e7a453c3e70ab",
+      "holds": true,
+      "note": "not adjacent. It is the last frame that shows both coats: his brown coat agrees, hers has gained a hood"
+    }
+  ],
+  "verdict": "ACCEPT",
+  "confidence": "MEDIUM",
+  "working": [
+    "Tomas on the left sets his pot down and Mara on the right walks on with hers still in her hand. Sides and action are as the scene and the shot give them.",
+    "Tomas matches lock_tomas: bald crown, white side hair, white stubble. He wears the brown coat he carried in shot_011.",
+    "The state is right for scene_03: Mara wears the green wax coat.",
+    "The only light is the two fire pots, from below. Frost shows on the grass in the firelight. The trees are old bare apple trees, and the house is a faint shape at the upper left."
+  ],
+  "issues": [
+    {
+      "layer": "Technical",
+      "severity": "minor",
+      "note": "Outside the two pools of firelight the frame is close to black. Mara is hard to find at normal size, and the trees and the house appear only when the picture is lifted. shot_009 and shot_014 are blue night; this frame has no blue at all.",
+      "fix_type": "post-level",
+      "fix": "Lift the shadows by about a stop and a half and bring in the blue of shot_014 in the grade. The detail is in the file."
+    },
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "scene_03 gives 'hard frost, smoke lying flat'. The frost is here; there is no smoke. shot_014 shows smoke over the same slope.",
+      "fix_type": "post-level",
+      "fix": "Add a low flat layer of smoke from each pot in comp."
+    },
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "The green wax coat on Mara has a hood here. The coat Tomas hands her in shot_011 has a collar with press studs and no hood.",
+      "fix_type": "post-level",
+      "fix": "Paint the hood down to a collar, or leave it: she is small in frame and has her back to the camera."
+    }
+  ]
+}

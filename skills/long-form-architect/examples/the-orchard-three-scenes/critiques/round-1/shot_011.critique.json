@@ -1,0 +1,103 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 1,
+  "created_at": "2026-12-01T13:15:53Z",
+  "shot_id": "shot_011",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-1/shot_011.jpg",
+  "image_sha256": "3115e88fb129500b07c361c1bbe524451a47d31112d26a21ccea788d565e3754",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_tomas",
+      "image_ref": "locks/superseded/lock_tomas.jpg",
+      "image_sha256": "760966b7457815c871544a1b3aaf5ce68aef115b1a93cda0fb2435b3d4af1425",
+      "holds": true,
+      "note": "Same face, beard, jumper and collar, and the patch is on the left elbow as in the lock picture. More hair on top than the lock picture."
+    },
+    {
+      "kind": "lock",
+      "id": "lock_mara",
+      "image_ref": "locks/superseded/lock_mara.jpg",
+      "image_sha256": "0a8a77205181f8c7c35c912b6d8eec6a793b5984b863b0aff01acf66c871cfb3",
+      "holds": true,
+      "note": "Same face, grey at the left temple, long dark coat, grey jumper, chain. Hair is wavier."
+    },
+    {
+      "kind": "lock",
+      "id": "lock_kitchen",
+      "image_ref": "locks/lock_kitchen.jpg",
+      "image_sha256": "68bc8b801329d3c84f4e42d00315ebb9c911226eefb84dc5f9e317cb780e2a09",
+      "holds": true,
+      "note": "Same door, hooks, range, lamp, mug and bowl. The hooks are empty because both coats are in his hands."
+    },
+    {
+      "kind": "lock",
+      "id": "lock_letter",
+      "image_ref": "locks/superseded/lock_letter.jpg",
+      "image_sha256": "7a2a96989a810b401efb0f5ec57ebb9402f93cc849e249ecfce8abf0abb167ff",
+      "holds": true,
+      "note": "The shot does not name it; the letter is in frame. Three panels with typed lines as in the lock picture. The letterhead is too small to see."
+    },
+    {
+      "kind": "master",
+      "id": "shot_003",
+      "image_ref": "frames/round-1/shot_003.jpg",
+      "image_sha256": "cb9f65a5ae23378dc995c55e34e39498e30b30b36fefe0a632ddba9b3d079db2",
+      "holds": true,
+      "note": "Same room, same lamp, he is on the left and she is on the right by the door. The patch is on the left elbow here and on the right in the master. The lock picture says left, so the master is the frame to fix."
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_010",
+      "image_ref": "frames/round-1/shot_010.jpg",
+      "image_sha256": "ab281203378661e687169b231df92438d7010923e9bf41b39a22c9d32f5e83ee",
+      "holds": true,
+      "note": "This frame agrees with the master: she is by the door. Shot_010 has her at the window; that break is raised on shot_010."
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_012",
+      "image_ref": "frames/round-1/shot_012.jpg",
+      "image_sha256": "2ad3a19a3278146e774db3a8f3f2b23a4bd7ac776cdc164d1d17b42bfa0bce3b",
+      "holds": true,
+      "note": "Here the lamp is to the left of the letter, as in the master. Shot_012 has it on the right; raised on shot_012."
+    }
+  ],
+  "verdict": "ACCEPT",
+  "confidence": "MEDIUM",
+  "working": [
+    "Tomas holds the second coat out behind him and keeps his face turned away from her, as the shot asks. His own coat is over his other arm.",
+    "Both hooks on the wall are empty now. The door and its strap hinges, the range and copper pans, the chipped green lamp, the mug and the bowl are where lock_kitchen and the master have them.",
+    "Tomas is on the left and Mara on the right, by the door. Medium two-shot at eye level.",
+    "The darned patch is on his left elbow, the side the lock picture shows. Shot_003 and shot_004 have it on the right; this frame is the one that is right.",
+    "Mara is not yet wearing the wax coat, which is correct for scene 2. Both hands on the coat have correct fingers.",
+    "The letter lies on the table in three panels with typed lines, to the right of the lamp as in the master."
+  ],
+  "issues": [
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "lock_tomas: grey hair covers the top of his head. The lock picture, shot_003 and shot_004 show a bald crown with thin hair at the sides.",
+      "fix_type": "prompt-level",
+      "fix": "No change for this alone. If the frame is made again, add 'bald on top, thin grey hair at the sides' and give the lock picture."
+    },
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "lock_mara: her hair is wavy and pushed back off the forehead. The lock picture and shot_002 have straighter hair that falls over the forehead. The grey at her left temple is right and the face is the same, so it holds.",
+      "fix_type": "prompt-level",
+      "fix": "No change for this alone. If the frame is made again, add 'short straight tousled hair falling over the forehead, grey only at the left temple' and give the lock picture."
+    }
+  ]
+}

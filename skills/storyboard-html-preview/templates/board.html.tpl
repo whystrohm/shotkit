@@ -730,6 +730,10 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
         weighed.length ? el("p", { text: "Also weighed: " + weighed.map(function (w) { return w.id + " " + w.name; }).join(", ") + "." }) : null,
         m && m.note ? el("p", { text: m.note }) : null, flags);
     }
+    // in a long piece a shot to film is planned that way, and may carry a still that stands in for it
+    if (src.type === "missing" && s.scene) return el("div", { class: "srcb", style: "--c:var(--miss)" }, el("div", { class: "lab" }, el("i"), "To film"),
+      src.why ? el("div", { text: src.why }) : null,
+      el("p", { text: s.frames && s.frames.length ? "This shot will be filmed. The picture here stands in for it, so the crew sees the frame before the shoot." : "This shot will be filmed. Nothing is generated for it." }));
     if (src.type === "missing") return el("div", { class: "srcb", style: "--c:var(--miss)" }, el("div", { class: "lab" }, el("i"), "Missing from your media"),
       src.why ? el("div", { text: src.why }) : null, el("p", { text: "Shoot it and plan again. It is not in the cut, and nothing is generated for it." }));
     var bridge = src.start && src.end, q = src.quote;
@@ -835,7 +839,13 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
   // missing and optional shots are listed, never counted as the work of the cut
   var core = D.shots.filter(function (s) { return s.status !== "missing" && s.status !== "optional" && s.status !== "shoot"; });
   var total = core.length || 1;
-  var prompted = core.length - counts.plan, framed = core.filter(function (s) { return s.frames.length; }).length;
+  // a picture that arrived with no prompt on record (made outside Shotkit, or a still standing in
+  // for a shot to film) is framed, not prompted
+  var unprompted = core.filter(function (s) {
+    var t = (s.source || {}).type;
+    return s.status !== "plan" && s.frames.length && !Object.keys(s.prompts || {}).length && t !== "own" && t !== "design";
+  }).length;
+  var prompted = core.length - counts.plan - unprompted, framed = core.filter(function (s) { return s.frames.length; }).length;
   var checked = core.filter(function (s) { return s.critiques.length; }).length;
 
   function stat(label, n, color) {
@@ -1186,7 +1196,7 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     // prompts
     var pb = el("div", { class: "blk" }), cp2 = currentPrompt(s);
     pb.appendChild(el("h3", null, el("span", { class: "lab", text: "Prompts" })));
-    if (!cp2) pb.appendChild(el("p", { class: "empty", text: s.source && s.source.type === "design" ? "No prompt. This frame was drawn in code from the brand lock." : s.source && s.source.type === "own" ? "No prompt. This shot is on your own media, so nothing was generated." : "No prompt yet. Ask Claude to write prompts for the generator you use." }));
+    if (!cp2) pb.appendChild(el("p", { class: "empty", text: s.source && s.source.type === "design" ? "No prompt. This frame was drawn in code from the brand lock." : s.source && s.source.type === "own" ? "No prompt. This shot is on your own media, so nothing was generated." : s.frames.length ? "No prompt on record. This picture was made without a prompt file in the run." : "No prompt yet. Ask Claude to write prompts for the generator you use." }));
     else {
       var tabs = el("div", { class: "tabs", role: "tablist" }), body = el("div");
       Object.keys(s.prompts).forEach(function (g) {

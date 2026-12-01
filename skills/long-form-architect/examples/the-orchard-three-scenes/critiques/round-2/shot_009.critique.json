@@ -1,0 +1,62 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 2,
+  "created_at": "2026-12-01T13:14:35Z",
+  "shot_id": "shot_009",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-2/shot_009.jpg",
+  "image_sha256": "69c8b07aafc6f0ca1887aee206af30e6f71499fd8dd903152e594a0c1b5bda25",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_kitchen",
+      "image_ref": "locks/lock_kitchen.jpg",
+      "image_sha256": "68bc8b801329d3c84f4e42d00315ebb9c911226eefb84dc5f9e317cb780e2a09",
+      "holds": true,
+      "note": "not named by the shot; it is the scene's place. Same window, sill, crock and apples"
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_008",
+      "image_ref": "frames/round-2/shot_008.jpg",
+      "image_sha256": "43614d43079028484c89ff71e79a4b6da0c057dbf86cc550440ec34e282cea32",
+      "holds": true,
+      "note": "follows her look to frame left; blue dusk agrees"
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_010",
+      "image_ref": "frames/round-2/shot_010.jpg",
+      "image_sha256": "6493c5aa536ccd4dbed0fad798cf1f0d136482a0e9feb33354fc15c4794c5042",
+      "holds": true,
+      "note": "this frame keeps the master's window. shot_010 is the frame that departs from it and the break is recorded there"
+    }
+  ],
+  "verdict": "ACCEPT",
+  "confidence": "MEDIUM",
+  "working": [
+    "The window is the kitchen's: three panes by three in a deep reveal, with the crock of spoons and the bowl of apples at the left of the sill, as in lock_kitchen and the master.",
+    "The green lamp shows as a reflection in the left panes, which ties the view to the room.",
+    "Blue dark over the valley, small fires spread across the farms below, old bare apple trees and the rutted track in the foreground.",
+    "It reads as the view from where Mara turned in shot_008."
+  ],
+  "issues": [
+    {
+      "layer": "Technical",
+      "severity": "minor",
+      "note": "The ten fires are one shape repeated: a small flame on a flat base with the same plume of smoke leaning up to the right. The shot asks for smoke lying flat.",
+      "fix_type": "post-level",
+      "fix": "Vary the size and shape of the fires in comp and flatten the smoke into low layers. shot_014 has the look to match."
+    }
+  ]
+}

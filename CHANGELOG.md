@@ -46,7 +46,15 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 - **A long piece on the start page.** An empty live board now offers three ways to
   begin: your own footage, a brief, or a trailer, film or scene.
 - **Example:** `skills/long-form-architect/examples/the-orchard-three-scenes`, an
-  invented piece in three scenes: 14 shots, 11 to film and 3 to generate.
+  invented piece in three scenes: 14 shots, 11 to film and 3 to generate. It ships its
+  lock pictures, a still for every shot over two rounds, and a review of every frame
+  with the lock pictures it was compared with. The pictures were made by an outside
+  image model; the example's README says how.
+- **The board, for pictures made outside Shotkit.** A picture with no prompt on record
+  counts as framed, not prompted. When such a frame is sent back, the next step is to
+  make it again from the check, not to revise a prompt that does not exist. A shot to
+  film that carries a stand-in still says so.
+- `validate_critique.py` takes one round's folder as well as a whole run.
 
 ### Fixed
 

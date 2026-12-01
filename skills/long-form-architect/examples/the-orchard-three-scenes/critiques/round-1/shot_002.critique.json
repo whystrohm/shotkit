@@ -1,0 +1,62 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 1,
+  "created_at": "2026-12-01T13:15:53Z",
+  "shot_id": "shot_002",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-1/shot_002.jpg",
+  "image_sha256": "68195ec7eb118d7b61da9de44f5c72a94e6325c404a65dc0115d6dd53b16b671",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_mara",
+      "image_ref": "locks/superseded/lock_mara.jpg",
+      "image_sha256": "0a8a77205181f8c7c35c912b6d8eec6a793b5984b863b0aff01acf66c871cfb3",
+      "holds": true,
+      "note": "Same face, hair, coat, jumper and chain as the three-quarter view in the lock picture."
+    },
+    {
+      "kind": "lock",
+      "id": "lock_farm",
+      "image_ref": "locks/lock_farm.jpg",
+      "image_sha256": "70c7e6017eeb16ee0d997a7ba3cd2e848e8dc0b7e1fc61e73b5a2ae972cde4fe",
+      "holds": true,
+      "note": "Same house, same bare old trees on a slope, same rutted track. The glow is not behind the house here."
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_001",
+      "image_ref": "frames/round-1/shot_001.jpg",
+      "image_sha256": "d1d9c5dc1851ee517fc0d03da34326d6673d521b0e1866a71e7105d95572a654",
+      "holds": true,
+      "note": "Same house and car. The glow has moved from behind the house to over the valley and the sky is brighter. A drift, not a break."
+    }
+  ],
+  "verdict": "ACCEPT",
+  "confidence": "MEDIUM",
+  "working": [
+    "Same woman as the lock picture: the face, the short dark hair, the navy coat with its collar and zip, the grey knitted jumper, the thin chain.",
+    "She looks down the rows, away from the car and the house, with one hand on the door. Breath shows by her mouth.",
+    "Medium shot at eye level, Mara left of centre, eyes off the lens. The hand on the door has correct fingers.",
+    "The house behind her has the slate roof and two chimneys of lock_farm. The track is rutted and wet and the trees are bare."
+  ],
+  "issues": [
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "The scene's light is the last light behind the house. In lock_farm and shot_001 the glow sits behind the house. Here the glow is at the far right over the valley, the sky behind the house at the top left is plain blue, and the sky is brighter than in shot_001. Her face is still lit from the right, so it holds in the cut.",
+      "fix_type": "post-level",
+      "fix": "Bring the sky down toward shot_001 and grade a little warmth into the sky behind the house. When it is filmed, keep the house between the camera and the glow in both shots."
+    }
+  ]
+}

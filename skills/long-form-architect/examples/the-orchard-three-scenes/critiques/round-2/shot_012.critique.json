@@ -1,0 +1,61 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 2,
+  "created_at": "2026-12-01T13:14:35Z",
+  "shot_id": "shot_012",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-2/shot_012.jpg",
+  "image_sha256": "a00e86714481e6584f22aed723c83d71036b35eb2a59294f37ecc8a985d32e39",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_letter",
+      "image_ref": "locks/lock_letter.jpg",
+      "image_sha256": "1e2813498faad05b0b9debfd630bf0d0fefed4b5273a06da2407e25a0886e939",
+      "holds": true,
+      "note": "same sheet, creases and letterhead place; text is blurred"
+    },
+    {
+      "kind": "master",
+      "id": "shot_003",
+      "image_ref": "frames/round-2/shot_003.jpg",
+      "image_sha256": "441eb40c26d934b25b13966c455ca2f9535a01ee03171f0ef8b0f8295108c589",
+      "holds": true,
+      "note": "letter under the lamp on the same table"
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_011",
+      "image_ref": "frames/round-2/shot_011.jpg",
+      "image_sha256": "39ed7c10ea0cefa9eb99854631871982365d1ffc3c57b65e8e4e7a453c3e70ab",
+      "holds": true,
+      "note": "letter and lamp agree"
+    }
+  ],
+  "verdict": "ACCEPT",
+  "confidence": "MEDIUM",
+  "working": [
+    "The sheet is lock_letter: cream paper, blue mark at the top left, two creases.",
+    "Same table, same knot to the right of the sheet and same green lamp at the upper left as shot_006, so the two inserts will cut as one set-up.",
+    "Nobody is in frame and the lamp is still on, which is what the shot asks for."
+  ],
+  "issues": [
+    {
+      "layer": "Technical",
+      "severity": "minor",
+      "note": "Every typed line and the letterhead are blurred, while the edges of the sheet, both creases and the wood grain at the same distance are sharp. It reads as a blur laid over the text. shot_006 shows the same lines sharp.",
+      "fix_type": "post-level",
+      "fix": "Set real typed copy onto the sheet in comp with focus that matches the paper, and use the same copy in shot_006."
+    }
+  ]
+}

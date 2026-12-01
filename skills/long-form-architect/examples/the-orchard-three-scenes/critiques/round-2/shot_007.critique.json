@@ -1,0 +1,77 @@
+{
+  "version": "1.2",
+  "meta": {
+    "source_note": "Made by an outside image model from the plan and its drawings. No prompt file is part of this run."
+  },
+  "run_id": "20261130T210000Z-fb733c1f",
+  "round": 2,
+  "created_at": "2026-12-01T13:14:35Z",
+  "shot_id": "shot_007",
+  "brand_lock_ref": "brand-lock.snapshot.md",
+  "brand_lock_sha256": "d97f7cc04501485dd43b164054ad75b4c9e9af730ad4cda5f3a98d9a2680125d",
+  "image_ref": "frames/round-2/shot_007.jpg",
+  "image_sha256": "0c2d01c960413ee773bea04eea05ea280e19c5e16b0b1537feb3a32ffb602c0a",
+  "prompt_ref": null,
+  "prompt_sha256": null,
+  "generator": null,
+  "model_version": null,
+  "seed": null,
+  "compared_to": [
+    {
+      "kind": "lock",
+      "id": "lock_tomas",
+      "image_ref": "locks/lock_tomas.jpg",
+      "image_sha256": "80f462bfc85815975f6f5f21815dc208c97f7e8b22a5e9a5614d3b424079a372",
+      "holds": true,
+      "note": "same face and clothes; side hair fuller and more curled"
+    },
+    {
+      "kind": "master",
+      "id": "shot_003",
+      "image_ref": "frames/round-2/shot_003.jpg",
+      "image_sha256": "441eb40c26d934b25b13966c455ca2f9535a01ee03171f0ef8b0f8295108c589",
+      "holds": true,
+      "note": "window behind on the left, lamp to his right, eyeline up to where she stands"
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_006",
+      "image_ref": "frames/round-2/shot_006.jpg",
+      "image_sha256": "67f236905d66ba168e84c73918f49f6f46077f032850c18dff5a5255450a6ed4",
+      "holds": true,
+      "note": "same lamp; the hand in shot_006 is that shot's own fault"
+    },
+    {
+      "kind": "neighbour",
+      "id": "shot_008",
+      "image_ref": "frames/round-2/shot_008.jpg",
+      "image_sha256": "43614d43079028484c89ff71e79a4b6da0c057dbf86cc550440ec34e282cea32",
+      "holds": true,
+      "note": "eyelines meet: he looks up to the right, she is frame right"
+    }
+  ],
+  "verdict": "ACCEPT",
+  "confidence": "MEDIUM",
+  "working": [
+    "Same man as lock_tomas and the master: freckled bald crown, white side hair, white stubble, check collar, brown jumper.",
+    "He looks up and to frame right, to where Mara stands in the master. His eyes are off the lens.",
+    "Warm lamp light on the right side of his face and the blue window behind him on the left with the crock of spoons on the sill: the master's light and room.",
+    "Close on the face with the background soft, as asked."
+  ],
+  "issues": [
+    {
+      "layer": "Continuity",
+      "severity": "minor",
+      "note": "lock_tomas: the hair at the side of his head is thicker and more curled than the thin wisps in the lock. Shots 003 and 004 have the same fuller hair, so it will not jump in the cut.",
+      "fix_type": "post-level",
+      "fix": "Leave as is. If the lock picture is the reference for casting or the shoot, note the difference there."
+    },
+    {
+      "layer": "Technical",
+      "severity": "minor",
+      "note": "A band of key pattern runs along the shoulder seam of the jumper at frame left. The lock and the master show plain rib.",
+      "fix_type": "post-level",
+      "fix": "Paint the band out to plain knit."
+    }
+  ]
+}
