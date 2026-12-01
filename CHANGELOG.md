@@ -4,6 +4,14 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Changed
+
+- **How the repository is kept.** `main` takes changes only through a pull request with
+  the checks passing. Dependabot alerts, private vulnerability reports and GitHub code
+  scanning are on, and Dependabot proposes updates to the pinned actions. SECURITY.md
+  says how to report a problem in private and how the repository is kept. A CODEOWNERS
+  file names the maintainer, and the bug form lists every part of Shotkit.
+
 ## [3.9.1] - 2026-12-01
 
 A security and safety pass over the tools. No format changes: a 3.9.0 run passes every

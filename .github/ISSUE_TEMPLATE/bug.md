@@ -1,23 +1,29 @@
 ---
 name: Bug report
-about: Something the skill pack did wrong
+about: Something Shotkit did wrong
 labels: bug
 ---
 
-**Which skill?**
+**Which part?**
 - [ ] brand-lock-extractor
 - [ ] storyboard-architect
+- [ ] long-form-architect
 - [ ] visual-prompt-forge
 - [ ] visual-asset-critic
 - [ ] storyboard-html-preview
 - [ ] shotkit (the one command)
-- [ ] the board
-- [ ] sk generate (fal.ai)
+- [ ] the board (`sk board`)
+- [ ] `sk generate` (fal.ai)
+- [ ] `sk export`, `sk design` or `sk media`
+- [ ] Canvas
 - [ ] install.sh / docs / other
+
+**Version**
+What `sk doctor` prints, or the release you downloaded.
 
 **Environment**
 - Claude product (Claude.ai / Claude Code / API):
-- Claude model (for example Opus 5.5 or Sonnet 5):
+- Claude model:
 - OS (if Claude Code):
 
 **What you ran**

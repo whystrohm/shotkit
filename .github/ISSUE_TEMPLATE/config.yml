@@ -7,5 +7,5 @@ contact_links:
     url: https://whystrohm.com/apply
     about: Shotkit plans the work. WhyStrohm edits and delivers it. Or write to hello@whystrohm.com.
   - name: Report a security problem
-    url: https://github.com/whystrohm/shotkit/blob/main/SECURITY.md
-    about: Please do not open a public issue for these.
+    url: https://github.com/whystrohm/shotkit/security/advisories/new
+    about: Report it in private here. Please do not open a public issue for these.
