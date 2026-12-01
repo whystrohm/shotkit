@@ -209,14 +209,6 @@ board is online, and anything you choose to send to GoHighLevel. [Security and d
 
 [![A ball rolls through one real Shotkit run in 3D: brief, plan, approve, check, remake, cut.](docs/images/example-run-roll.jpg)](https://whystrohm.com/films)
 
-**NVUS Hearts.** The film shows how WhyStrohm finishes their hoodie shots, made outside Shotkit:
-the product photo, cut out, drawn and set over type.
-[Watch it with their Black Friday film](https://whystrohm.com/films) (contains flashing images).
-Shotkit also planned and cut a reel from their own photos and clips:
-[every step](https://whystrohm.com/blog/shotkit-own-footage-nvus-hearts) · [its board](https://whystrohm.com/shotkit/examples/nvus-living-proof/board.html)
-
-[![NVUS Hearts Living Proof hoodie, finished by WhyStrohm: the product photo, cut out, drawn, type behind it, every color, the real print in light.](docs/images/example-nvus-hearts.jpg)](https://whystrohm.com/films)
-
 Two real WhyStrohm runs. Each picture opens the live board.
 
 | How we work · made in Canvas · 16:9 | Media Tsunami · 16:9 |
@@ -229,7 +221,7 @@ was held against. The pictures were made by an outside image model. Shotkit plan
 tracked and checked them. It ships in the repo:
 `tools/sk board skills/long-form-architect/examples/the-orchard-three-scenes --serve --open`
 
-![The Orchard board: three scenes, each with its hour, light and people, and 14 shots with their verdicts.](docs/images/example-the-orchard.jpg)
+![The Orchard board, scene 2: the scene's hour, light and people, then three shots with their verdicts, camera positions and spoken lines.](docs/images/example-the-orchard.jpg)
 
 <details>
 <summary>Under the hood</summary>
