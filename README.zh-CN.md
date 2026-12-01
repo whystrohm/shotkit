@@ -29,10 +29,6 @@
 
 [![一个球在 3D 中滚过一次真实的 Shotkit 流程：简报、规划、批准、检查、重做、剪辑。](docs/images/example-run-roll.jpg)](https://whystrohm.com/films)
 
-**NVUS Hearts。** 这支影片展示 WhyStrohm 如何完成他们的卫衣镜头，在 Shotkit 之外制作：产品照片、抠图、线稿、文字放在后面。[和他们的黑五影片一起观看](https://whystrohm.com/films)（含闪烁画面）。Shotkit 也用他们自己的照片和视频规划并剪辑了一支短视频：[查看每一步](https://whystrohm.com/blog/shotkit-own-footage-nvus-hearts) · [打开看板](https://whystrohm.com/shotkit/examples/nvus-living-proof/board.html)
-
-[![NVUS Hearts 的 Living Proof 卫衣，由 WhyStrohm 完成：产品照片、抠图、线稿、文字放在后面、每种颜色、真实印花的光效。](docs/images/example-nvus-hearts.jpg)](https://whystrohm.com/films)
-
 两个真实的 WhyStrohm 案例，点击图片打开在线看板。
 
 | How we work · 在 Canvas 中完成 · 16:9 | Media Tsunami · 16:9 |
