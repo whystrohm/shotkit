@@ -185,3 +185,8 @@ These are planned and not built.
 - A review record for a lock picture itself. Today a person approves it by eye.
 - Adapters written for long-form work, generator by generator.
 - The cut: clip order, music timing and an edit list for a long piece.
+- A long-form path in `generate.py`. Today it does not send the pictures a prompt lists
+  under `# refs:` and does not read `prompts/locks/`, so a long piece is not made with it.
+- A shot list sorted for the shoot. The export is in the order of the cut.
+- The board's Markdown copy for a long piece. It leaves out scenes, locks and
+  `compared_to`.
