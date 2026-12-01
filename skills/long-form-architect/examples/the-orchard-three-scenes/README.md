@@ -28,8 +28,8 @@ On the board:
 | `story.md` | The brief, who decided what, the story, the lines |
 | `shots.json` | The plan at format 1.3: 3 scenes, 6 locks, 14 shots. 11 are to film, 3 are to generate. |
 | `storyboard.md` | The same plan as a table per scene |
-| `locks/` | The picture for each lock. `locks/superseded/` holds the three that were made again. |
-| `frames/round-1/`, `frames/round-2/` | A still for every shot, per round, 1600 px wide |
+| `locks/` | The picture for each person, place and prop lock, five in all. The look has no picture. `locks/superseded/` holds the three that were made again. |
+| `frames/round-1/`, `frames/round-2/` | 14 stills in round 1 and 13 in round 2, 1600 px wide. Shot 001 was accepted in round 1 and not made again. |
 | `critiques/round-1/`, `critiques/round-2/` | One review per frame, at critique format 1.2 |
 | `run.json` | Pins the plan and the brand lock by hash |
 
@@ -60,7 +60,12 @@ prompt.
 | 2 | 13 | 9 | 4 | 54 |
 
 The two rounds had different reviewers, so the counts are not a score to compare. What
-changed between them is in the records.
+changed between them is in the records. The records do not name a reviewer.
+
+The round 1 reviews are recorded at critique format 1.2, which was written after that
+review was done. Each record carries the date it was written at 1.2, not the date of
+the review. Their comparisons point at `locks/superseded/`, because those are the lock
+pictures the round 1 frames were held against.
 
 **Round 1 sent back four frames, all for continuity:**
 
@@ -79,7 +84,11 @@ then thirteen frames. The letter was planned folded in three. It was changed to 
 open and flat so its face could be the same in every shot, and the plan's words were
 changed to match.
 
-**Round 2:** none of the four round 1 breaks is left. The review found four others:
+**Round 2:** none of the four round 1 breaks is left. The darn went with the lock: the
+new picture of Tomas shows no darn on either elbow. His sentence still says "a darned
+elbow" and names no side, which breaks the planner's own rule that a detail on one side
+is named with its side. It is left as it is, because the plan is pinned by hash and
+every review names it. The review found four others:
 
 - 002: the house and the last light are on the left of the screen. The scene gives them
   on the right, and shot 001 has them there.
@@ -93,9 +102,9 @@ step says which.
 ## Check it
 
 ```bash
-tools/sk validate_provenance.py skills/long-form-architect/examples/the-orchard-three-scenes
+tools/sk validate skills/long-form-architect/examples/the-orchard-three-scenes
 ```
 
-This recomputes every hash: each frame, and each lock picture and master a review
-compared it with. Change one lock picture and every frame accepted against it fails
-until it is reviewed again.
+This recomputes the hash of each frame, and of each lock picture and master the latest
+review of a shot compared it with. Change one lock picture, or put a new one in its
+place, and every frame accepted against the old one fails until it is reviewed again.

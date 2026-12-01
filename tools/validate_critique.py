@@ -202,7 +202,7 @@ def validate_doc(
     if data.get("version") == "1.0":
         warnings.append(
             "version 1.0 carries no run id, no round, and no content hashes, so the "
-            "verdict cannot be tied to the bytes it reviewed; re-emit as 1.1"
+            "verdict cannot be tied to the bytes it reviewed; re-emit as 1.1 or later"
         )
 
     return (errors, warnings)

@@ -897,8 +897,14 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     return pop;
   }
 
-  function sceneHead(sc) {
+  // A piece that cuts between scenes comes back to a scene. The first head carries the
+  // id and the scene's totals. A later one says how many shots follow here.
+  function sceneHead(sc, back) {
     var who = (sc.who || []).map(function (w) { return w.name + (w.side ? " " + w.side : "") + (w.where ? " (" + w.where + ")" : ""); }).join(", ");
+    if (back) return el("div", { class: "scene" },
+      el("div", { class: "scene__n", text: "Scene " + String(+sc.n || sc.n) }),
+      el("div", { class: "scene__t" }, el("b", { text: sc.title }),
+        el("span", { text: "back to this scene · " + back + (back === 1 ? " shot" : " shots") })));
     return el("div", { class: "scene", id: sc.id },
       el("div", { class: "scene__n", text: "Scene " + String(+sc.n || sc.n) }),
       el("div", { class: "scene__t" }, el("b", { text: sc.title }),
@@ -982,9 +988,14 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
 
     var sheet = el("section", { class: "sheet", id: "sheet", style: "--min:" + (ratio < 0.8 ? 190 : ratio < 1.2 ? 230 : 300) + "px" });
     var sceneOf = {}; (D.scenes || []).forEach(function (sc) { sceneOf[sc.id] = sc; });
-    var lastScene = null;
+    var lastScene = null, headed = {};
     D.shots.forEach(function (s, i) {
-      if (s.scene && s.scene !== lastScene && sceneOf[s.scene]) { sheet.appendChild(sceneHead(sceneOf[s.scene])); }
+      if (s.scene && s.scene !== lastScene && sceneOf[s.scene]) {
+        var run = 0;
+        for (var j = i; j < D.shots.length && (!D.shots[j].scene || D.shots[j].scene === s.scene); j++) { if (D.shots[j].scene) run++; }
+        sheet.appendChild(sceneHead(sceneOf[s.scene], headed[s.scene] ? run : 0));
+        headed[s.scene] = true;
+      }
       lastScene = s.scene || lastScene;
       var card = el("button", { class: "card", type: "button", id: s.id, style: "--i:" + Math.min(i, 24), "aria-label": "Open " + s.id + ", " + s.beat, onclick: function () { open(s.id); } },
         frameNode(s, s.frames[s.frames.length - 1]),
@@ -1004,7 +1015,7 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     var mine = mediaSection(); if (mine) app.appendChild(mine);
 
     if ((D.locks || []).length) {
-      var withPic = D.locks.filter(function (k) { return k.picture; }).length, need = D.locks.filter(function (k) { return k.kind !== "look"; }).length;
+      var withPic = D.locks.filter(function (k) { return k.kind !== "look" && k.picture; }).length, need = D.locks.filter(function (k) { return k.kind !== "look"; }).length;
       app.appendChild(el("section", { class: "sec", id: "locks" }, el("h2", null, "Locks", el("small", { text: "what must not change · " + withPic + " of " + need + " have a picture" })),
         el("div", { class: "locks" }, D.locks.map(function (k) {
           return el("article", { class: "lock" },
@@ -1225,6 +1236,7 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
         var chip = el("span", { style: "--c:" + (x.holds ? "var(--accept)" : "var(--revise)"), title: x.note || "" },
           el("i"), label + (x.holds ? "" : ": does not hold"));
         if (x.changed === true) chip.appendChild(el("small", { text: "picture changed since" }));
+        if (x.changed === "missing") chip.appendChild(el("small", { text: "picture is missing" }));
         row.appendChild(chip);
       });
       return row;

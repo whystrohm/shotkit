@@ -287,7 +287,7 @@ def read_prompts(out_dir: Path, generator: str) -> dict[str, dict]:
             for raw in path.read_text(encoding="utf-8").splitlines():
                 header = SHOT_HEADER.match(raw)
                 if header:
-                    current = {"round": round_no, "file": str(path.relative_to(out_dir)), "body": [], "params": {}}
+                    current = {"round": round_no, "file": str(path.relative_to(out_dir)), "body": [], "params": {}, "refs": False}
                     found[header.group(1).lower()] = current
                     continue
                 if current is None:
@@ -296,6 +296,8 @@ def read_prompts(out_dir: Path, generator: str) -> dict[str, dict]:
                     text = raw.lstrip().lstrip("#").strip()
                     if text.lower().startswith("params"):
                         current["params"] = parse_params(text.split(":", 1)[-1])
+                    elif text.lower().startswith("refs") and text.split(":", 1)[-1].strip():
+                        current["refs"] = True
                     continue
                 current["body"].append(raw)
     for entry in found.values():
@@ -399,6 +401,11 @@ def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | N
         source = shot.get("source") if isinstance(shot.get("source"), dict) else {}
         if not video and source.get("type") in ("own", "design"):
             skipped.append((shot_id, "uses your own media"))
+            continue
+        if not video and entry.get("refs"):
+            # The prompt was written to go with pictures. Sent alone it is paid for and wrong.
+            skipped.append((shot_id, "its prompt lists pictures under '# refs:', and this tool "
+                                     "cannot send reference pictures yet. Make it in the generator's own app"))
             continue
         if video and source.get("type") == "generate" and source.get("start") and source.get("end"):
             # A bridge: it starts where one shot ends and ends where the next begins.
@@ -582,6 +589,17 @@ def selftest() -> int:
             checks.append(("asks for one PNG", job["shot_01"]["input"].get("num_images") == 1
                            and job["shot_01"]["input"].get("output_format") == "png"))
             checks.append(("leaves out inputs the model does not list", "aspect_ratio" not in job["shot_01"]["input"]))
+
+            # a prompt written to go with pictures is not sent as text alone
+            needs = Path(tmp) / "needs-pictures"
+            shutil.copytree(run, needs)
+            first = needs / "prompts" / "round-1" / "flux.txt"
+            first.write_text(re.sub(r"(?m)^(#\s*shot_01\b.*)$", r"\1\n# refs: locks/lock_founder.png",
+                                    first.read_text(), count=1))
+            held = plan(needs, "test/image", "flux", None, replace=False)
+            checks.append(("a prompt that lists pictures under '# refs:' is not sent as text alone",
+                           "shot_01" not in {j["shot"] for j in held["jobs"]}
+                           and any(sid == "shot_01" and "refs" in why for sid, why in held["skipped"])))
 
             bad = None
             try:

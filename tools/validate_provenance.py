@@ -435,11 +435,12 @@ def check_continuity(report: Report) -> None:
                 continue
             path = out / item["image_ref"]
             if not path.is_file() or out.resolve() not in path.resolve().parents:
-                if not report.frames_optional:
-                    sink.append(
-                        f"continuity: {shot_id} was compared with '{item['image_ref']}', "
-                        f"which is not in this folder"
-                    )
+                # with --frames-optional a missing picture is not a failure, and it is still said
+                (report.warnings if report.frames_optional else sink).append(
+                    f"continuity: {shot_id} was compared with '{item['image_ref']}', "
+                    f"which is not in this folder"
+                    + (", so the comparison is not checked" if report.frames_optional else "")
+                )
                 continue
             # The picture has to be the one that stands now. A superseded lock picture or
             # an old round of the master never changes on disk, so its hash proves nothing.

@@ -33,10 +33,11 @@ If the same two people meet again later, keep them on the same sides.
 
 ## Lenses
 
-Pick three focal lengths for the whole piece and use nothing else. A usual set: 28 mm
-for wides and masters, 40 mm for two people and mediums, 85 mm for faces and details.
-Write the number in each shot's `lens_mm`. One set of lenses is a large part of why a
-piece looks like one piece.
+Pick three focal lengths for the whole piece and use nothing else. The plan takes four
+at most, in `project.lenses_mm`, and a shot with a lens outside that set is an error. A
+usual set: 28 mm for wides and masters, 40 mm for two people and mediums, 85 mm for
+faces and details. Write the number in each shot's `lens_mm`. One set of lenses is a
+large part of why a piece looks like one piece.
 
 ## One light and one hour per scene
 

@@ -210,6 +210,12 @@ def check_long_form(data: dict) -> tuple[list[str], list[str]]:
                     f"long form: lock {lock.get('id')} changes state from "
                     f"'{state.get('from_scene')}', which is not a scene"
                 )
+    ordered = [sc for sc in scenes if isinstance(sc.get("story_order"), (int, float))]
+    if ordered and len(ordered) != len(scenes):
+        warnings.append(
+            f"long form: {len(ordered)} of {len(scenes)} scenes have a story_order. It counts "
+            f"only when every scene has one, so the scenes are read in list order"
+        )
     for scene in scenes:
         place = scene.get("place")
         if place is not None:
@@ -233,6 +239,11 @@ def check_long_form(data: dict) -> tuple[list[str], list[str]]:
             is_card = (shot.get("source") or {}).get("type") == "design"
             if long_piece and not shot.get("optional") and not is_card:
                 errors.append(f"long form: {sid} names no scene; every shot of a long piece belongs to one")
+            elif scenes and not shot.get("optional") and not is_card:
+                warnings.append(
+                    f"long form: {sid} names no scene in a plan that has scenes, so no lock or "
+                    f"continuity check holds it. Set project.form to \"long\" to make this an error"
+                )
         elif scene not in scene_ids:
             errors.append(f"long form: {sid} is in '{scene}', which is not a scene")
         else:
@@ -824,6 +835,11 @@ def selftest() -> int:
         ("a lock that changes state from a scene that does not exist",
          lambda d: d["locks"][0].update(states=[{"from_scene": "scene_07", "state": "coat torn"}])),
         ("a long piece with no scenes", lambda d: (d.pop("scenes"), [s.pop("scene") for s in d["shots"]])),
+        ("a story_order on some scenes and not on others",
+         lambda d: (d["scenes"].append({"id": "scene_02", "title": "x", "hour": "night", "light": "one lamp"}),
+                    d["scenes"][0].update(story_order=2))),
+        ("a shot with no scene in a plan that has scenes and no form",
+         lambda d: (d["project"].pop("form", None), d["shots"][1].pop("scene"))),
     ]
     card = long_plan()
     card["shots"][3].pop("scene")

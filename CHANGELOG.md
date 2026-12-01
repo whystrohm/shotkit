@@ -36,24 +36,41 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
   is passed, and that a clip of a person starts from a still. New annotation `# refs:`
   lists the pictures passed with a prompt. New header `# Scenes:` makes a file a full
   pass for those scenes. Lock pictures have prompts in `prompts/locks/`, checked for
-  their own sentence and the look. `copy-prompt.py` reads them.
+  their own sentence and the look. `copy-prompt.py` reads them. A sentence may wrap
+  across lines. A lock's picture may sit at the path its `image` names. A picture that
+  is no lock and no frame carries nothing, and neither do pictures listed for a
+  generator that takes none. A clip may carry a line spoken on camera when a subtitle
+  has the same words.
+- **`generate.py` and a long piece.** It cannot send reference pictures yet, so it
+  skips a still whose prompt lists pictures under `# refs:` and says why. A long piece
+  is not made with it in this version.
 - **The continuity check, recorded.** Critique format 1.2 adds `compared_to`: the lock
   pictures, the scene master and the neighbouring shots a frame was held against, each
   with its hash and whether it holds. A lock that does not hold needs a Continuity issue
   of major or blocking severity. `validate_provenance.py` fails an ACCEPT in a long
-  piece that was not compared with its locks and its master, or whose lock picture has
-  changed since. A 1.1 critique is still valid.
+  piece that was not compared with its locks and its master, that was held against a
+  lock picture or a master frame since replaced, or whose lock picture has changed
+  since. A 1.1 critique is still valid.
 - **A long piece on the start page.** An empty live board now offers three ways to
   begin: your own footage, a brief, or a trailer, film or scene.
 - **Example:** `skills/long-form-architect/examples/the-orchard-three-scenes`, an
   invented piece in three scenes: 14 shots, 11 to film and 3 to generate. It ships its
-  lock pictures, a still for every shot over two rounds, and a review of every frame
+  lock pictures, 14 stills in round 1 and 13 in round 2, and a review of every frame
   with the lock pictures it was compared with. The pictures were made by an outside
   image model; the example's README says how.
 - **The board, for pictures made outside Shotkit.** A picture with no prompt on record
   counts as framed, not prompted. When such a frame is sent back, the next step is to
   make it again from the check, not to revise a prompt that does not exist. A shot to
-  film that carries a stand-in still says so.
+  film that carries a stand-in still says so, and the last step counts how many
+  accepted frames are stand-ins. A new frame dropped on a shot that was sent back goes
+  to the next round. A piece that cuts between scenes gets one full scene head per
+  scene and a short one each time it comes back.
+- **The Markdown copy of a long piece** carries the scenes, the locks with their
+  sentences, each shot's scene, setup, lens, locks and line, and what the latest check
+  held the frame against.
+- `sk validate` checks lock prompts when they are the only prompts. `sk doctor` lists
+  `long-form-architect`. `validate_shots.py` warns about a `story_order` on some scenes
+  only, and about a shot with no scene in a plan that has scenes.
 - `validate_critique.py` takes one round's folder as well as a whole run.
 
 ### Fixed

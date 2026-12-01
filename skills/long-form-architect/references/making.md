@@ -57,7 +57,9 @@ soften, grain last. Never sharpen.
 
 ## Drafts, takes and full renders
 
-- Make cheap drafts first. Three takes of a shot is a good number.
+- Make cheap drafts first. Three takes of a shot is a good number. Keeping several takes
+  of one shot side by side and picking one is planned and not built. See "Not in this
+  version yet" in `docs/long-form.md`.
 - Pick one on what happens in it and how it is framed. Drafts are soft. That is
   expected.
 - Render only the picked take in full. If the generator can render the same draft
@@ -68,17 +70,22 @@ soften, grain last. Never sharpen.
 
 ## Cost
 
-Quote before spending: the number of requests, the price of each, the total. Nothing is
-sent without a yes. Write every request to the run's log with the generator's own
-request id. A count of shots times takes times seconds is the cost of the clips. Say
-it at step 2, when the shot count is set.
+Say what will be sent before spending. Shotkit prints the number of requests and a link
+to the generator's price page. It does not print a price or a total. Read the price on
+that page. Nothing is sent without a yes. Write every request to the run's log with the
+generator's own request id. Shots times takes times seconds, at the price on that page,
+is the cost of the clips. Say the count at step 2, when the shot count is set.
+
+`generate.py` is not used for a long piece yet. It cannot send the pictures a prompt
+lists under `# refs:`, so it refuses such a block, and it does not read
+`prompts/locks/`. See "Not in this version yet" in `docs/long-form.md`.
 
 ## The cut
 
 - Choose the music before the fast parts are cut. Measure its beats, its build and its
   loudest point. Put cuts on beats.
-- A shot can be switched off without being deleted. The running time is the sum of the
-  shots that are on.
+- Switching a shot off without deleting it, with the running time following, is planned
+  and not built. See "Not in this version yet" in `docs/long-form.md`.
 - If a scene fails its gate, cut the scene. A shorter piece that holds is better than
   a full one with a broken minute.
 

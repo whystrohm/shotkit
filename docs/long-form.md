@@ -56,8 +56,8 @@ Nothing has been generated or filmed by stop 3, and nothing has cost anything.
 
 ## What a long plan holds
 
-**Scenes.** A scene is one place at one hour, with one light. Every shot belongs to a
-scene and inherits its light.
+**Scenes.** A scene is one place at one hour, with one light. Every shot except a card
+belongs to a scene and inherits its light.
 
 **Coverage.** A scene with people talking is planned from several camera positions: a
 master that shows everyone, a pair of over-the-shoulder shots, a close shot of each
@@ -70,7 +70,7 @@ lock. This is what keeps a face the same from the first shot to the last.
 **A source for every shot.** To film, your own footage, to generate, or drawn. A shot
 to generate says why it could not be filmed.
 
-**Lenses.** Three focal lengths for the whole piece.
+**Lenses.** Three focal lengths for the whole piece, four at most.
 
 **Lines.** Every spoken line is written once, and each shot that carries one says
 whether the mouth is on camera.
@@ -101,7 +101,8 @@ an invented piece in three scenes, 14 shots, 11 to film and 3 to generate.
 
 `sk validate output/` checks a long plan for:
 
-- a shot in a scene that does not exist, or in no scene
+- a shot in a scene that does not exist
+- a shot in no scene, when `project.form` is `"long"` and the shot is not a card
 - a shot that shows a lock that does not exist
 - coverage that points at a master in another scene
 - a lens outside the piece's set
@@ -134,7 +135,7 @@ released trailers. The other forms carry no numbers yet.
 - A shot to film reads To film. It needs no prompt and is not counted as work for a
   generator.
 - **Locks** lists every lock with its sentence and its picture. A lock's picture is
-  the file `locks/<lock id>.png` in the run folder.
+  the file the lock's `image` names, or `locks/<lock id>.png` in the run folder.
 - The next step follows the order that holds a long piece together: the lock pictures,
   then each scene's master, then the rest of the shots, then the check.
 - With shots to film, the board also offers to turn their sketches into frames, so
@@ -160,21 +161,27 @@ held by its locks instead.
 - `# Scenes: scene_02` in a file's header makes it a full pass for that scene, so the
   piece can be made scene by scene.
 
-`sk validate` checks each of these. `visual-prompt-forge` has the detail.
+`sk validate` checks these, some as errors and some as warnings. It does not check that
+a still was approved, or that a clip leaves the light out. `visual-prompt-forge` has the
+detail.
 
 ## The continuity check
 
 A frame in a long piece is reviewed against pictures: the lock picture of every lock it
-names, its scene's master, and the shots beside it. The review writes what it compared
+names, its scene's master when the shot has `derives_from`, and the shots beside it in
+the same scene. The review writes what it compared
 and whether each one holds into the frame's critique (`compared_to`, critique format
 1.2), with the hash of each picture.
 
 - A lock that does not hold needs a written Continuity issue, so the frame cannot be
   accepted.
-- A frame cannot be accepted without being compared with every lock that has a picture,
-  and with its master.
-- If a lock picture is made again, every frame accepted against the old one fails the
-  check until it is reviewed again.
+- In a plan with scenes, a shot in a scene cannot be accepted without being compared
+  with every lock it names that has a picture on disk, and with its master when it has
+  `derives_from` and the master has a frame. A shot that names no locks, or a lock with
+  no picture yet, owes no comparison.
+- The comparison is with the picture that stands now: the lock's current picture and the
+  master's newest frame. If a lock picture or a master is made again, every frame
+  accepted against the old one fails the check until it is reviewed again.
 
 ## Not in this version yet
 

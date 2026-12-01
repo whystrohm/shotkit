@@ -623,11 +623,15 @@ def long_next_step(shots: list[dict], film: list[dict], locks: list[dict]) -> di
         })
     waiting = [s for s in shots if not s["frames"] and not s.get("clips")
                and (s.get("source") or {}).get("type") not in ("own", "design")]
-    if not shots and film:
+    cards = [s for s in shots if (s.get("source") or {}).get("type") == "design"]
+    if film and len(cards) == len(shots):
+        open_cards = [s["id"] for s in cards if not s["frames"]]
         return {
             "title": "Ready to shoot",
             "body": f"All {count(len(film))} are to film. Export gives the shot list in the "
-                    "order of the cut. Group it by place, light and setup for the shoot.",
+                    "order of the cut. Group it by place, light and setup for the shoot."
+                    + (f" {count(len(open_cards), 'card')} still to design: {', '.join(open_cards)}."
+                       if open_cards else ""),
             "say": None, "also": also,
         }
     if not waiting:
@@ -696,6 +700,9 @@ def next_step(shots: list[dict], generators: list[str], rounds: int, media: list
             ],
         }
     film = [s for s in shots if s["status"] == "shoot"]
+    # a shot to film that has a still is not filmed yet: the still stands in for it
+    stand_ins = [s for s in shots if (s.get("source") or {}).get("type") == "missing"
+                 and not s.get("optional") and s["frames"]]
     extra = [s for s in shots if s["status"] in ("missing", "optional")]
     shots = [s for s in shots if s["status"] not in ("missing", "optional", "shoot")]
     if long is not None:
@@ -804,7 +811,10 @@ def next_step(shots: list[dict], generators: list[str], rounds: int, media: list
         }
     return {
         "title": "Every shot is accepted",
-        "body": f"Each of the {count(total)} has an accepted frame.{aside} Use Export for carousel stills, a deck "
+        "body": f"Each of the {count(total)} has an accepted frame.{aside}"
+                + (f" {count(len(stand_ins))} of them {'is' if len(stand_ins) == 1 else 'are'} still to film: "
+                   f"the frame stands in until the shoot." if stand_ins else "")
+                + " Use Export for carousel stills, a deck "
                 "or a rough cut. Or send preview.html for review, or hand shots.json and "
                 "text-overlays.json to the edit.",
         "say": "Render the client preview for output/ and open it.",
@@ -823,7 +833,8 @@ def storyboard_markdown(data: dict) -> str:
         "",
         "## Series lock",
         "",
-        "These hold for every shot.",
+        ("These hold for a shot that belongs to no scene. A shot in a scene is held by its "
+         "locks and its scene's light, below." if data.get("scenes") else "These hold for every shot."),
         "",
         f"- Character: {series.get('character')}",
         f"- Environment: {series.get('environment')}",
@@ -842,6 +853,27 @@ def storyboard_markdown(data: dict) -> str:
         for key, label in (("display_font", "Display font"), ("body_font", "Body font"), ("mono_font", "Mono font")):
             if brand["fonts"].get(key):
                 lines.append(f"- {label}: {brand['fonts'][key]}")
+        lines.append("")
+    if data.get("scenes"):
+        lines += ["## Scenes", "", "One place, one hour and one light each.", ""]
+        for scene in data["scenes"]:
+            who = ", ".join(
+                w["name"] + (f" {w['side']}" if w.get("side") else "") for w in scene.get("who") or [])
+            parts = [f"{label}: {scene[key]}" for key, label in
+                     (("hour", "hour"), ("light", "light"), ("weather", "weather"), ("place", "place"))
+                     if scene.get(key)]
+            if who:
+                parts.append(f"who: {who}")
+            lines.append(f"- {scene['id']}, {scene['title']}. " + ". ".join(parts) + ".")
+        lines.append("")
+    if data.get("locks"):
+        lines += ["## Locks", "",
+                  "Each sentence goes into a prompt word for word, or the lock's picture is passed with it.", ""]
+        for lock in data["locks"]:
+            picture = f" Picture: {lock['picture']['path']}." if lock.get("picture") else " No picture yet."
+            lines.append(f"- {lock['id']} ({lock['kind']}): {lock.get('sentence') or 'no sentence'}{picture}")
+            for state in lock.get("states") or []:
+                lines.append(f"  - From {state['from_scene']}: {state['state']}")
         lines.append("")
     lines += ["## Shots", ""]
     for shot in data["shots"]:
@@ -863,6 +895,17 @@ def shot_markdown(shot: dict, heading: str = "##") -> list[str]:
     ]
     if shot.get("vo"):
         lines.append(f"- Voiceover: \"{shot['vo']}\"")
+    if shot.get("scene"):
+        cam = ", ".join(str(x) for x in (shot.get("setup"), f"{shot['lens_mm']} mm" if shot.get("lens_mm") else None) if x)
+        lines.append(f"- Scene: {shot['scene']}" + (f" ({cam})" if cam else ""))
+    if shot.get("locks"):
+        lines.append(f"- Locks: {', '.join(shot['locks'])}")
+    if shot.get("derives_from"):
+        lines.append(f"- Coverage of: {shot['derives_from']}")
+    if shot.get("speech"):
+        sp = shot["speech"]
+        lines.append(f"- Line: {sp.get('speaker')}: \"{sp.get('line')}\""
+                     + (" (on camera)" if sp.get("on_camera") else " (heard over the picture)"))
     for overlay in shot["overlays"]:
         lines.append(
             f"- On-screen text: \"{overlay['content']}\" ({overlay['position_label']}, "
@@ -876,7 +919,10 @@ def shot_markdown(shot: dict, heading: str = "##") -> list[str]:
         if source.get("why"):
             lines.append(f"- Why this pick: {source['why']}")
     elif source and source["type"] == "missing":
-        lines.append(f"- Picture: missing from the user's media, to shoot. {source.get('why', '')}".rstrip())
+        why = source.get("why") or ""
+        lines.append(((f"- Picture: {why}" if why.lower().startswith("to film") else f"- Picture: to film. {why}")
+                      if shot.get("scene") else
+                      f"- Picture: missing from the user's media, to shoot. {source.get('why', '')}").rstrip())
     elif source:
         bridge = f" It starts on {source['start']} and ends on {source['end']}." if "start" in source and "end" in source else ""
         lines.append(f"- Picture: to be generated. {source.get('why', '')}{bridge}".rstrip())
@@ -890,6 +936,11 @@ def shot_markdown(shot: dict, heading: str = "##") -> list[str]:
         lines.append(f"- Latest check: {last['verdict']}, round {last['round']}")
         for issue in last["issues"]:
             lines.append(f"  - {issue['layer']} ({issue['severity']}): {issue['note']} Fix: {issue['fix']}")
+        for item in last.get("compared") or []:
+            lines.append(
+                f"  - Held against {item.get('kind')} {item.get('id') or item.get('name')}: "
+                + ("holds" if item.get("holds") else "does not hold")
+                + (f". {item['note']}" if item.get("note") else ""))
     lines.append("")
     return lines
 

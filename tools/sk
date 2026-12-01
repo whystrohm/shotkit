@@ -136,7 +136,7 @@ case "$cmd" in
       "$py" "${TOOLS}/workspace.py" --doctor
     fi
     skills="$(dirname "$TOOLS")/skills"
-    for name in shotkit storyboard-architect visual-prompt-forge visual-asset-critic storyboard-html-preview brand-lock-extractor; do
+    for name in shotkit storyboard-architect long-form-architect visual-prompt-forge visual-asset-critic storyboard-html-preview brand-lock-extractor; do
       if [[ -f "${skills}/${name}/SKILL.md" ]]; then echo "  skill    ${name}"; else echo "  skill    ${name} MISSING"; fi
     done ;;
   *.py)

@@ -125,21 +125,33 @@ This is the cheapest place to make the piece shorter.
 
 Follow `references/continuity.md`. Every person, place, prop and vehicle that is in
 more than one shot gets a lock: an id, a kind, a name and one fixed sentence. Add the
-look as a lock. Write states where a thing changes during the story.
+look as a lock. Without a lock of kind `look`, the look rule on prompts checks nothing.
+Write states where a thing changes during the story.
 
 A lock has no picture yet. The pictures are made and approved before any shot that
 names the lock. Say that in the plan.
 
 ### Step 6. The shot list
 
-Write `shots.json` at version `1.3`. Every shot has what `storyboard-architect` asks
-for, plus:
+Write `shots.json` at version `1.3`. Any field below in a file at another version is an
+error. The top of the file holds what the shots share:
+
+| Field | What it holds |
+|---|---|
+| `project.form` | `"long"`. Only then does the validator require scenes, and a scene on every shot that is not a card. Absent means short |
+| `project.kind` | The form: `trailer`, `teaser`, `short-film`, `scene`, `episode`, `documentary`, `brand-film`, `music-video` or `other` |
+| `project.lenses_mm` | The focal lengths chosen for the piece, one to four numbers. When it is set, a shot with a `lens_mm` outside it is an error |
+| `scenes[]` | Required: `id` (`scene_01`), `title`, `hour`, `light`. Optional: `section`, `place` (a lock id), `weather`, `story_order`, `purpose`, and `who`, a list of `{ "lock", "side", "wears", "where" }` with `side` one of `left`, `right`, `centre` |
+| `scenes[].story_order` | A number: where the scene sits in story time. The states of locks follow it. Give it to every scene or to none. Without it, the order of `scenes[]` is story time. A mix is warned |
+| `locks[]` | Required: `id` (`lock_mara`), `kind` (`character`, `place`, `prop`, `vehicle`, `look`), `name`, `sentence`. Optional: `image`, `says`, and `states`, a list of `{ "from_scene", "state" }` |
+
+Every shot has what `storyboard-architect` asks for, plus:
 
 | Field | What it holds |
 |---|---|
 | `scene` | The scene's id |
 | `setup` | From `references/coverage.md`: `master`, `over-shoulder`, `single`, `insert` and so on |
-| `lens_mm` | One of the three focal lengths chosen for the piece |
+| `lens_mm` | One of the focal lengths in `project.lenses_mm`. Pick three. The schema allows four at most |
 | `locks` | The ids of every lock the shot shows |
 | `derives_from` | For coverage: the id of the scene's master shot |
 | `speech` | `{ "speaker": "...", "line": "...", "on_camera": true }` when someone speaks |
@@ -151,10 +163,14 @@ place and light. Those live on the scene.
 
 Rules for the list:
 
-1. Every scene with more than two shots has a `master` or an `establishing` shot, and
-   it comes first in story order even if the cut uses it later.
-2. Coverage is in pairs. An `over-shoulder` one way has its partner the other way.
-3. People keep their sides inside a scene.
+1. Every scene with more than two shots has a `master` or an `establishing` shot. Plan
+   it first, even if the cut uses it later. No tool checks the order. The validator
+   warns when a scene of three or more shots has neither.
+2. Coverage is in pairs. An `over-shoulder` one way has its partner the other way. The
+   validator counts them and warns on an odd number in a scene. It does not check which
+   way each one faces.
+3. People keep their sides inside a scene. No tool checks this. It is for the planner
+   and the reviewer.
 4. At most one line on camera per shot, and the shot is longer than the line takes to
    say.
 5. A generated shot's `source.why` says why it could not be filmed.
@@ -164,7 +180,8 @@ Rules for the list:
 8. The plan has no gaps. A black card or a title card is a shot of its own, so the
    shots add up to the running time. Give it `"source": {"type": "design", ...}` as
    `shotkit` describes. A card belongs to no scene.
-9. Use three-digit ids from the first shot: `shot_001`. A long piece passes 99 shots.
+9. The schema takes ids of two or three digits. A long plan uses three from the first
+   shot: `shot_001`. A long piece passes 99 shots.
 
 ### Step 7. Check, and open the board
 
@@ -211,7 +228,9 @@ Keep it short. The board and `story.md` carry the detail.
 - [ ] The user said yes to the story and to the count
 - [ ] Every scene has one place, one hour and one light
 - [ ] Every repeated person, place and prop has a lock with a fixed sentence
-- [ ] Every shot names its scene, its setup, its lens and its locks
+- [ ] Every shot names its scene, its setup, its lens and its locks. The validator
+      requires only the scene, and only when `project.form` is `"long"` and the shot is
+      not a card. Setup, lens and locks are checked when present, not required
 - [ ] Three focal lengths, four at most
 - [ ] Every shot has a source, and every generated shot says why
 - [ ] `SK validate` passes

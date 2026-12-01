@@ -149,10 +149,13 @@ def long_form(shots_data: dict) -> dict | None:
     scenes = [sc for sc in shots_data.get("scenes") or [] if isinstance(sc, dict) and sc.get("id")]
     if not scenes:
         return None
-    order = {}
-    for index, scene in enumerate(scenes):
-        value = scene.get("story_order")
-        order[scene["id"]] = value if isinstance(value, (int, float)) else index + 1
+    # story_order counts only when every scene has one. A partial set mixed with list
+    # position would put a state in the wrong scene.
+    numbered = all(isinstance(sc.get("story_order"), (int, float)) for sc in scenes)
+    order = {
+        scene["id"]: scene["story_order"] if numbered else index + 1
+        for index, scene in enumerate(scenes)
+    }
     return {
         "scenes": {sc["id"]: sc for sc in scenes},
         "order": order,
@@ -181,6 +184,11 @@ def lock_state(lock: dict, scene_id: str, lf: dict) -> tuple[str | None, str | N
         if best is None or began >= best[0]:
             best = (began, text, state["from_scene"])
     return (best[1], best[2]) if best else (None, None)
+
+
+def flat(text: str) -> str:
+    """Lower case with every run of whitespace as one space, so a wrapped sentence still matches."""
+    return " ".join(text.lower().split())
 
 
 def check_refs(label: str, sid: str, refs: list[str], lf: dict, out_dir: Path | None
@@ -228,10 +236,11 @@ def check_refs(label: str, sid: str, refs: list[str], lf: dict, out_dir: Path | 
 
 
 def check_long_block(label: str, block: dict, shot: dict, lf: dict, motion: bool,
-                     out_dir: Path | None) -> tuple[list[str], list[str]]:
+                     out_dir: Path | None, takes_refs: bool | None = None
+                     ) -> tuple[list[str], list[str]]:
     """The long-form rules for one shot's prompt. The shot belongs to a scene in lf."""
     sid, body = block["shot_id"], block["body"]
-    low = body.lower()
+    low = flat(body)
     scene_id = shot["scene"]
     scene = lf["scenes"][scene_id]
     ref_locks, ref_frames, errors, warnings = check_refs(label, sid, block["refs"], lf, out_dir)
@@ -240,6 +249,14 @@ def check_long_block(label: str, block: dict, shot: dict, lf: dict, motion: bool
     looks = [lk for lk in lf["locks"].values() if lk.get("kind") == "look" and lk.get("sentence")]
     # frames passed with the prompt that were made in this same scene
     scene_frames = {fid for fid in ref_frames if lf["shots"][fid].get("scene") == scene_id}
+
+    if block["refs"] and takes_refs is False:
+        warnings.append(
+            f"{label}: {sid} lists pictures under '# refs:', and this generator takes no "
+            f"reference pictures. The prompt has to carry every sentence itself"
+        )
+        ref_locks, ref_frames = set(), set()
+        scene_frames = set()
 
     if motion:
         if not ref_frames:
@@ -259,7 +276,7 @@ def check_long_block(label: str, block: dict, shot: dict, lf: dict, motion: bool
             )
         for lk in named + looks:
             sentence = lk.get("sentence")
-            if sentence and sentence.lower() in low:
+            if sentence and flat(sentence) in low:
                 warnings.append(
                     f"{label}: {sid} is a clip and describes {lk['id']} again. Its first frame "
                     f"already shows it; describing it again invites the generator to redraw it. "
@@ -267,7 +284,7 @@ def check_long_block(label: str, block: dict, shot: dict, lf: dict, motion: bool
                 )
         speech = shot.get("speech") or {}
         line = speech.get("line")
-        if speech.get("on_camera") and line and line.lower() not in low:
+        if speech.get("on_camera") and line and flat(line) not in low:
             warnings.append(
                 f"{label}: {sid} has a line spoken on camera, and the prompt does not carry it "
                 f"word for word. The mouth cannot match a line the generator never saw"
@@ -278,14 +295,14 @@ def check_long_block(label: str, block: dict, shot: dict, lf: dict, motion: bool
         lid, sentence = lk["id"], lk.get("sentence")
         # a frame of this scene that already shows the lock carries it, state and all
         shown = any(lid in (lf["shots"][fid].get("locks") or []) for fid in scene_frames)
-        if sentence and not (sentence.lower() in low or lid in ref_locks or shown):
+        if sentence and not (flat(sentence) in low or lid in ref_locks or shown):
             errors.append(
                 f"{label}: {sid} shows {lid}, and the prompt neither carries its sentence word "
                 f"for word nor lists its picture under '# refs:'. That is how a second "
                 f"{lk.get('name') or lid} appears"
             )
         state, since = lock_state(lk, scene_id, lf)
-        if state and state.lower() not in low and not shown:
+        if state and flat(state) not in low and not shown:
             errors.append(
                 f"{label}: {sid} shows {lid} in the state it has from {since}: \"{state}\". "
                 f"The lock picture shows it before the change, so the prompt has to say the "
@@ -294,14 +311,14 @@ def check_long_block(label: str, block: dict, shot: dict, lf: dict, motion: bool
 
     if not (ref_locks or ref_frames):
         for lk in looks:
-            if lk["sentence"].lower() not in low:
+            if flat(lk["sentence"]) not in low:
                 errors.append(
                     f"{label}: {sid} passes no picture and does not carry the look "
                     f"({lk['id']}) word for word. Nothing ties this frame to the others"
                 )
 
     light = scene.get("light")
-    if light and light.lower() not in low and not scene_frames:
+    if light and flat(light) not in low and not scene_frames:
         errors.append(
             f"{label}: {sid} does not carry the light of {scene_id} word for word and starts "
             f"from no frame of that scene. A place lock shows the place at one hour only"
@@ -360,19 +377,19 @@ def check_lock_file(path: Path, shots_data: dict, caps: dict[str, dict]
                 f"{label}: {lid} is {len(body.split())} words, over the "
                 f"{entry['id']} ceiling of {entry['max_prompt_words']}"
             )
-        low = body.lower()
+        low = flat(body)
         _, _, ref_errors, ref_warnings = check_refs(label, lid, block["refs"], lf, out_dir)
         errors += ref_errors
         warnings += ref_warnings
         sentence = lock.get("sentence")
-        if sentence and sentence.lower() not in low:
+        if sentence and flat(sentence) not in low:
             errors.append(
                 f"{label}: {lid} does not carry its own lock sentence word for word. The "
                 f"picture and the sentence have to describe the same thing"
             )
         if lock.get("kind") != "look" and not block["refs"]:
             for lk in looks:
-                if lk["sentence"].lower() not in low:
+                if flat(lk["sentence"]) not in low:
                     errors.append(
                         f"{label}: {lid} passes no picture and does not carry the look "
                         f"({lk['id']}) word for word. A lock picture made in plain light "
@@ -479,21 +496,23 @@ def check_file(
 
         if lf is not None and by_id[sid].get("scene") in lf["scenes"]:
             # held by its scene and its locks, not by the series_lock
-            e, w = check_long_block(label, block, by_id[sid], lf, motion, out_dir)
+            # a video generator takes its still as a first frame, not as a reference
+            takes_refs = None if motion or not entry else bool(entry.get("supports_character_ref"))
+            e, w = check_long_block(label, block, by_id[sid], lf, motion, out_dir, takes_refs)
             errors += e
             warnings += w
             continue
 
-        low = body.lower()
+        low = flat(body)
         for key in UNIVERSAL_ANCHORS:
             value, source = expected_anchor(by_id[sid], series, key)
-            if value and value.lower() not in low:
+            if value and flat(value) not in low:
                 errors.append(
                     f"{label}: {sid} does not carry the {source} verbatim. "
                     f"Paraphrasing an anchor is what makes shots stop matching each other"
                 )
         character = series.get("character")
-        if character and character.lower() not in low:
+        if character and flat(character) not in low:
             warnings.append(
                 f"{label}: {sid} does not carry the series_lock character verbatim; "
                 f"correct only if this shot has no person in it"
@@ -509,6 +528,11 @@ def check_file(
                 continue
             needle = content.lower().rstrip(".!?")
             for sid, body in blocks:
+                # A clip has to carry a line spoken on camera, and a subtitle may repeat it.
+                speech = (by_id.get(sid) or {}).get("speech") or {}
+                spoken = speech.get("line") if motion and speech.get("on_camera") else None
+                if spoken and needle in flat(spoken):
+                    continue
                 if needle in body.lower():
                     errors.append(
                         f"{label}: {sid} contains the copy of overlay "
@@ -934,6 +958,26 @@ def _selftest_long(caps: dict[str, dict]) -> bool:
         print(f"  {'ok  ' if good else 'FAIL'}  selftest: long form: a picture that is no lock and "
               f"no frame does not carry the look" + ("" if good else f" -> {errors}"))
         ok = ok and good
+
+        import textwrap
+        wrapped = textwrap.fill(f"{lk['lock_look']} {lk['lock_mara']} She stands by the door.", 40)
+        dodge.write_text(_long_file([("shot_003, master", wrapped)]))
+        errors, _ = check_file(dodge, LONG_FIXTURE, caps)
+        good = not any("neither carries its sentence" in e or "does not carry the look" in e for e in errors)
+        print(f"  {'ok  ' if good else 'FAIL'}  selftest: long form: a sentence wrapped across lines "
+              f"is still word for word" + ("" if good else f" -> {errors}"))
+        ok = ok and good
+
+        no_refs = folder / "ideogram.txt"
+        no_refs.write_text(_long_file(
+            [("shot_003, master\n# refs: locks/lock_mara.png", "A woman by a door.")], generator="ideogram"))
+        errors, warnings = check_file(no_refs, LONG_FIXTURE, caps)
+        good = (any("takes no reference pictures" in w for w in warnings)
+                and any("neither carries its sentence" in e for e in errors))
+        print(f"  {'ok  ' if good else 'FAIL'}  selftest: long form: pictures listed for a generator "
+              f"that takes none stand in for nothing" + ("" if good else f" -> {errors} {warnings}"))
+        ok = ok and good
+        no_refs.unlink()
 
         named = json.loads(json.dumps(LONG_FIXTURE))
         for lock in named["locks"]:
