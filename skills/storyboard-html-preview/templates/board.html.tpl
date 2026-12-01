@@ -398,6 +398,11 @@ body[data-drag] .dropz { border-color: var(--acc); background: rgba(255,90,43,.1
 .crit__h { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: var(--p2); font: 500 11px/1 var(--mono); color: var(--mut); }
 .crit__h .st { font-weight: 600; letter-spacing: .08em; }
 .crit__h span:last-child { margin-left: auto; }
+.crit__cmp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 9px 12px 0; }
+.crit__cmp b { font: 500 11px/1 var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--mut); margin-right: 2px; }
+.crit__cmp span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; line-height: 1; }
+.crit__cmp span i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
+.crit__cmp span small { color: var(--mut); font-size: 11px; }
 .crit ul { padding: 4px 12px 10px; }
 .crit li { padding: 9px 0 0; font-size: 13px; line-height: 1.5; }
 .crit li small { display: block; margin-bottom: 3px; font: 500 11px/1 var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--c, var(--mut)); }
@@ -1199,6 +1204,20 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     }
     pd.appendChild(pb);
 
+    // a long piece: what the frame was held against, and whether each one holds
+    function comparedRow(c) {
+      if (!c.compared || !c.compared.length) return null;
+      var row = el("div", { class: "crit__cmp" }, el("b", { text: "Held against" }));
+      c.compared.forEach(function (x) {
+        var label = x.kind === "master" ? "master, " + x.name : x.kind === "neighbour" ? x.name : x.name;
+        var chip = el("span", { style: "--c:" + (x.holds ? "var(--accept)" : "var(--revise)"), title: x.note || "" },
+          el("i"), label + (x.holds ? "" : ": does not hold"));
+        if (x.changed === true) chip.appendChild(el("small", { text: "picture changed since" }));
+        row.appendChild(chip);
+      });
+      return row;
+    }
+
     // critiques, newest first
     var cb = el("div", { class: "blk" });
     cb.appendChild(el("h3", null, el("span", { class: "lab", text: "Checks" })));
@@ -1212,6 +1231,7 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
       cb.appendChild(el("div", { class: "crit" },
         el("div", { class: "crit__h" }, el("span", { class: "st", style: "--c:" + color }, el("i"), c.verdict || "NO VERDICT"), el("span", { text: "Round " + c.round + (c.confidence ? " · " + String(c.confidence).toLowerCase() + " confidence" : "") }),
           el("span", { text: c.image_ok === false ? "frame changed since this check" : c.image_ok === "missing" ? "reviewed file not in this folder" : (c.generator ? genName(c.generator) : "") })),
+        comparedRow(c),
         items.length ? el("ul", null, items) : null));
     });
     pd.appendChild(cb);

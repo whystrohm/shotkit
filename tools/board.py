@@ -182,7 +182,35 @@ def read_prompts(out_dir: Path) -> tuple[dict[str, dict[str, list]], list[str]]:
     return (by_shot, seen)
 
 
-def read_critiques(out_dir: Path) -> dict[str, list[dict]]:
+def read_compared(out_dir: Path, data: dict, lock_names: dict[str, str]) -> list[dict]:
+    """
+    What a frame in a long piece was held against: each lock picture, master and
+    neighbour, whether it holds, and whether that picture is still the one reviewed.
+    """
+    out: list[dict] = []
+    for item in data.get("compared_to") or []:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+            continue
+        ref, digest = item.get("image_ref"), item.get("image_sha256")
+        changed = None
+        if isinstance(ref, str) and digest:
+            path = out_dir / ref
+            if not path.is_file() or out_dir.resolve() not in path.resolve().parents:
+                changed = "missing"
+            else:
+                changed = sha256_file(path) != digest
+        out.append({
+            "kind": item.get("kind"),
+            "id": item["id"],
+            "name": lock_names.get(item["id"]) or item["id"].replace("shot_", "shot "),
+            "holds": bool(item.get("holds")),
+            "note": item.get("note") if isinstance(item.get("note"), str) else None,
+            "changed": changed,
+        })
+    return out
+
+
+def read_critiques(out_dir: Path, lock_names: dict[str, str] | None = None) -> dict[str, list[dict]]:
     """Every critique per shot, oldest round first."""
     by_shot: dict[str, list[dict]] = {}
     for round_no, directory in round_dirs(out_dir, "critiques"):
@@ -225,6 +253,7 @@ def read_critiques(out_dir: Path) -> dict[str, list[dict]]:
                         if isinstance(i, dict)
                     ],
                     "post_notes": [n for n in data.get("post_notes") or [] if isinstance(n, str)],
+                    "compared": read_compared(out_dir, data, lock_names or {}),
                 }
             )
     for entries in by_shot.values():
@@ -889,7 +918,10 @@ def build(out_dir: Path, inline_images: bool = False, rendered_at: str | None = 
         warnings.append(f"brand lock {brand_ref} is missing")
 
     prompts_by_shot, generators_seen = read_prompts(out_dir)
-    critiques_by_shot = read_critiques(out_dir)
+    critiques_by_shot = read_critiques(out_dir, {
+        lk["id"]: lk.get("name") or lk["id"]
+        for lk in shots_doc.get("locks") or [] if isinstance(lk, dict) and isinstance(lk.get("id"), str)
+    })
     caps = capability_map()
     order = list(caps)
     generators_seen.sort(key=lambda g: order.index(g) if g in order else len(order))
@@ -1518,7 +1550,8 @@ def selftest() -> int:
     # a long piece, planned in scenes: the bundled example, then pictures added step by step
     long_src = REPO_ROOT / "skills" / "long-form-architect" / "examples" / "the-orchard-three-scenes"
     long_dir = own_tmp / "long"
-    shutil.copytree(long_src, long_dir)
+    # the plan only: the example ships its pictures and reviews, and this test adds its own
+    shutil.copytree(long_src, long_dir, ignore=shutil.ignore_patterns("locks", "frames", "critiques"))
     long_plan, _ = build(long_dir, rendered_at=pinned)
     long_by = {s["id"]: s for s in long_plan["shots"]}
     long_html = render(long_plan)
@@ -1539,11 +1572,24 @@ def selftest() -> int:
     (long_dir / "locks" / "lock_mara.png").unlink()
     (long_dir / "shots.json").write_text(json.dumps(outside_doc))
     long_outside, _ = build(long_dir, rendered_at=pinned)
+    # a check that recorded what the frame was held against
+    (long_dir / "critiques" / "round-1").mkdir(parents=True)
+    (long_dir / "critiques" / "round-1" / "shot_013.critique.json").write_text(json.dumps({
+        "verdict": "REVISE", "shot_id": "shot_013", "round": 1, "issues": [], "compared_to": [
+            {"kind": "lock", "id": "lock_tomas", "image_ref": "locks/lock_tomas.png",
+             "image_sha256": sha256_file(long_dir / "locks" / "lock_tomas.png"), "holds": False, "note": "a full beard"},
+            {"kind": "lock", "id": "lock_farm", "image_ref": "locks/lock_farm.png", "image_sha256": "0" * 64, "holds": True},
+            {"kind": "lock", "id": "lock_mara", "image_ref": "locks/lock_mara.png", "image_sha256": "0" * 64, "holds": True},
+        ]}))
+    long_compared = {s["id"]: s for s in build(long_dir, rendered_at=pinned)[0]["shots"]}["shot_013"]["critiques"][-1]["compared"]
 
     checks = [
         ("the board's script parses" + ("" if parses is not None else " (skipped: node is not installed)"), parses is not False),
         ("two renders with a pinned timestamp are identical", html_a == html_b),
         ("reads every shot", len(data["shots"]) == 2),
+        ("a long check says what the frame was held against, by name, and whether each picture is still the one reviewed",
+         [(c["name"], c["holds"], c["changed"]) for c in long_compared]
+         == [("Tomas", False, False), ("The farm", True, True), ("Mara", True, "missing")]),
         ("a shot accepted in round 1 is accept", by_id["shot_01"]["status"] == "accept"),
         ("a shot revised and passed in round 2 is accept", by_id["shot_02"]["status"] == "accept"),
         ("keeps both rounds of a revised shot's frames", len(by_id["shot_02"]["frames"]) == 2),
