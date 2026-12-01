@@ -14,8 +14,9 @@ within three working days.
 
 ## Supported versions
 
-The latest release is the supported version. A fix lands on `main` first and is listed in
-[CHANGELOG.md](CHANGELOG.md) under its version.
+The supported version is the one on `main`. Its number is in `VERSION`, and each change
+is listed in [CHANGELOG.md](CHANGELOG.md) under that number. The plugin and `install.sh`
+install from `main`. Canvas is a separate download on the Releases page.
 
 ## How the repository is kept
 
@@ -38,19 +39,26 @@ The latest release is the supported version. A fix lands on `main` first and is 
   request addressed to `127.0.0.1` or `localhost` on its own port, so a tunnel or
   a forward under another name or port is refused. It takes an edit from its own
   page or from a program on your computer, and refuses one from another website.
-  Hidden files such as `.env` are never served. Any other page in the run folder
+  A hidden file such as `.env` is never served. Any other page in the run folder
   is served sandboxed, so it cannot edit the run.
-- **Run folders from someone else.** A plan, a media list or a card file can name
-  paths. A brand lock or a listed frame that is not a plain path inside the run
-  folder is treated as missing. A file that is a link out of the folder is not
-  embedded in a portable page and not uploaded to start a clip. Only photos and
-  clips are copied from `media.json`, but that list can name a photo or a clip
-  anywhere on your computer; that is how your own footage is used. The tools
-  still read file sizes and hashes of files a run names. Open a run folder from a
-  stranger with the same care as any project you did not write.
+- **Which files belong to a run.** The tools use a picture, a clip, a prompt file,
+  a lock picture or a brand lock only when it is a real file inside the run
+  folder, with no hidden part in its path, and not reached through a link that
+  leaves the folder. A plan names such a file by a plain relative path. Anything
+  else is treated as missing. To keep a run on another disk, link the whole run
+  folder, not a folder or a file inside it.
+- **Run folders from someone else.** The rule above is what keeps a stranger's
+  folder from getting your files into a board, a preview, a deck or an upload.
+  Two things it does not cover: `media.json` can name a photo or a clip anywhere
+  on your computer, because that is how your own footage is used, and
+  `sk media place` copies it in after checking that it really is one; and
+  `sk generate` reads a `.env` from the run folder, so a key that came with the
+  folder would be used. `sk generate` says where the key came from before it
+  sends anything. Open a run folder from a stranger with the same care as any
+  project you did not write.
 - **Headless browser.** Stills and designed frames are drawn by Chrome, Edge, Brave
-  or Chromium on your computer. If the browser will not start with its sandbox, as in
-  some containers, the tools try once more without it.
+  or Chromium on your computer. If a first try does not return a picture, the
+  tools try once more without the browser's sandbox, which some containers need.
 - **Canvas.** Canvas ships separately from this repository; only its launcher,
   `tools/workspace.py`, is here. The workspace listens on `127.0.0.1`. It reads
   source runs in place and stores edits and exports locally. Use `--isolated` to
@@ -64,8 +72,10 @@ The latest release is the supported version. A fix lands on `main` first and is 
 
 ## Keys
 
-Shotkit ships with no keys. The generation CLI reads your fal.ai key from
-the environment or a git-ignored `.env` file. Canvas checks your Claude Console
+Shotkit ships with no keys. The generation CLI reads your fal.ai key from the
+`FAL_KEY` environment variable, or from a `.env` file in the run folder, the folder
+above it, the folder you run it from or the tools folder, in that order. Keep that
+file out of git. Canvas checks your Claude Console
 key and stores it in macOS Keychain.
 
 - Never commit a key. `tools/validate_no_secrets.py` runs in CI and fails the build if

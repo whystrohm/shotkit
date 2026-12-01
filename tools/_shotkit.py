@@ -350,7 +350,8 @@ def round_dirs(output_dir: Path, kind: str) -> list[tuple[int, Path]]:
         return []
     found: list[tuple[int, Path]] = []
     for child in base.iterdir():
-        if child.is_dir() and child.name.startswith("round-"):
+        # A round folder that is a link out of the run folder is not this run's round.
+        if child.is_dir() and child.name.startswith("round-") and inside(output_dir, child):
             suffix = child.name[len("round-"):]
             if suffix.isdigit():
                 found.append((int(suffix), child))
@@ -370,13 +371,13 @@ def find_frame(output_dir: Path, shot_id: str, round_no: int | None = None) -> P
     for _, directory in reversed(candidates):
         for ext in IMAGE_EXTS:
             candidate = directory / f"{shot_id}.{ext}"
-            if candidate.exists():
+            if own_file(output_dir, candidate):
                 return candidate
     legacy = output_dir / "generated"
     if legacy.is_dir():
         for ext in IMAGE_EXTS:
             candidate = legacy / f"{shot_id}.{ext}"
-            if candidate.exists():
+            if own_file(output_dir, candidate):
                 return candidate
     return None
 
@@ -394,6 +395,28 @@ def inside(root: Path, path: Path) -> bool:
         return False
 
 
+def own_file(root: Path, path: Path) -> bool:
+    """
+    Whether a file is this run's own: a real file inside the run folder, with no hidden
+    part in its path, and not reached through a link that leaves the folder.
+
+    Every tool that shows, embeds, copies, exports or uploads a run's file asks this
+    first. A file that fails is treated as missing. To keep a run on another disk, link
+    the whole run folder, not a folder or a file inside it.
+    """
+    try:
+        if not path.is_file() or not inside(root, path):
+            return False
+        return not any(part.startswith(".") for part in path.resolve().relative_to(root.resolve()).parts)
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
+def is_picture(path: Path) -> bool:
+    """Whether a file is named as a picture the tools embed: PNG, JPEG or WebP."""
+    return path.suffix.lstrip(".").lower() in IMAGE_EXTS
+
+
 # A reference is a plain relative path. A colon makes it an address (javascript:, C:),
 # a backslash is read by a browser as a slash, and a control character or a space at
 # either end is dropped by a browser before it reads the address.
@@ -404,16 +427,19 @@ def folder_ref(root: Path, ref, default: str | None = None) -> tuple[str, Path |
     """
     (the reference as written, its path) for a file a plan names, such as the brand lock.
 
-    The path is None when the reference is not a plain path inside the run folder: one
-    that climbs out with `..`, an absolute path, or an address such as `javascript:`,
-    however it is spelled.
+    The path is None when the reference is not a plain relative path inside the run
+    folder: one that climbs out with `..`, an absolute path, a hidden file such as
+    `.env`, or an address such as `javascript:`, however it is spelled.
     Callers treat None as a missing file and never read or link it.
     """
     if not isinstance(ref, str) or not ref:
         ref = default
     if not isinstance(ref, str) or not ref:
         return ("", None)
-    if _NOT_A_PATH_RE.search(ref) or not inside(root, root / ref):
+    if _NOT_A_PATH_RE.search(ref) or ref.startswith(("/", "~")) or not inside(root, root / ref):
+        return (ref, None)
+    if any(part.startswith(".") for part in Path(ref).parts):
+        # A hidden file or folder, such as .env or .git. Never a plan's own material.
         return (ref, None)
     return (ref, root / ref)
 
@@ -438,10 +464,11 @@ def lock_picture(output_dir: Path, lock: dict) -> Path | None:
     lock_id = lock.get("id")
     if not isinstance(lock_id, str):
         return None
-    candidates = [output_dir / lock["image"]] if isinstance(lock.get("image"), str) else []
+    named = folder_ref(output_dir, lock.get("image"))[1]
+    candidates = [named] if named is not None else []
     candidates += [output_dir / "locks" / f"{lock_id}.{ext}" for ext in IMAGE_EXTS]
     for path in candidates:
-        if path.is_file() and inside(output_dir, path):
+        if own_file(output_dir, path) and is_picture(path):
             return path
     return None
 

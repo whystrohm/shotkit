@@ -72,6 +72,21 @@ SKILLS=(
   "storyboard-html-preview"
 )
 
+# Put a set-aside key file back. Runs after the new tools are copied, and again on exit
+# in case the run stopped part way.
+KEPT_DIR=""
+restore_key() {
+  [[ -n "${KEPT_DIR}" && ( -f "${KEPT_DIR}/.env" || -L "${KEPT_DIR}/.env" ) ]] || return 0
+  if [[ -d "${TOOLS_TARGET}" ]]; then
+    mv -f "${KEPT_DIR}/.env" "${TOOLS_TARGET}/.env"
+    [[ -L "${TOOLS_TARGET}/.env" ]] || chmod 600 "${TOOLS_TARGET}/.env"
+    rmdir "${KEPT_DIR}" 2>/dev/null || true
+    echo "  [keep]    shotkit-tools/.env"
+  else
+    echo "  [note]    the install stopped. Your key file is safe at ${KEPT_DIR}/.env" >&2
+  fi
+}
+
 # Execute a command, or print it (quoted) under --dry-run. No eval; args stay
 # a real argv array, so paths with spaces are safe.
 run() {
@@ -133,6 +148,11 @@ if [[ "$UNINSTALL" == "1" ]]; then
       if [[ -f "${extra}/.env" ]]; then
         echo "  [note]    $(basename "${extra}")/.env held your key and goes with it. The key itself still works at fal."
       fi
+      # 3.9.1 set a key aside beside the install. If one is still there, it goes too.
+      if [[ -f "${extra}.env.kept" ]]; then
+        echo "  [remove]  $(basename "${extra}").env.kept (a key file an earlier install set aside)"
+        run rm -f "${extra}.env.kept"
+      fi
       run rm -rf "${extra}"
     else
       echo "  [skip]    $(basename "${extra}"): not installed"
@@ -189,24 +209,26 @@ if [[ "$SKILLS_ONLY" != "1" ]]; then
   if [[ ! -d "${TOOLS_DIR}" ]]; then
     echo "  [skip]    tools: source missing"
   else
-    # A key the user put in shotkit-tools/.env is theirs. It is moved beside the install
-    # before the old tools go and moved back after the new ones land. If this run stops
-    # in between, the file is still there, and the next run puts it back.
-    KEPT_ENV="${ROOT}/shotkit-tools.env.kept"
+    # A key the user put in shotkit-tools/.env is theirs. It is set aside in a private
+    # temp folder before the old tools go and put back, readable by its owner only,
+    # after the new ones land. If this run stops in between, the exit step puts it back
+    # when it can and says where it is when it cannot.
     if [[ -d "${TOOLS_TARGET}" ]]; then
       echo "  [replace] shotkit-tools"
       if [[ ( -f "${TOOLS_TARGET}/.env" || -L "${TOOLS_TARGET}/.env" ) && "$DRY_RUN" != "1" ]]; then
-        mv -f "${TOOLS_TARGET}/.env" "${KEPT_ENV}"
+        KEPT_DIR="$(mktemp -d)"
+        chmod 700 "${KEPT_DIR}"
+        trap restore_key EXIT
+        mv -f "${TOOLS_TARGET}/.env" "${KEPT_DIR}/.env"
       fi
       run rm -rf "${TOOLS_TARGET}"
     else
       echo "  [install] shotkit-tools"
     fi
     copy_tree "${TOOLS_DIR}" "${TOOLS_TARGET}"
-    if [[ ( -f "${KEPT_ENV}" || -L "${KEPT_ENV}" ) && -d "${TOOLS_TARGET}" && "$DRY_RUN" != "1" ]]; then
-      mv -f "${KEPT_ENV}" "${TOOLS_TARGET}/.env"
-      echo "  [keep]    shotkit-tools/.env"
-    fi
+    # A key file in the copy being installed from is not this install's key.
+    if [[ "$DRY_RUN" != "1" && -n "${KEPT_DIR}" ]]; then rm -f "${TOOLS_TARGET}/.env"; fi
+    restore_key
     write_version "${TOOLS_TARGET}/VERSION"
     # One finished run with frames, so `sk board --example` has something to show.
     if [[ -d "${SCRIPT_DIR}/examples/brightdock" ]]; then

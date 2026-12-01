@@ -34,7 +34,7 @@ import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _shotkit import IMAGE_EXTS, SHOT_ID_RE, iso_instant, load_json, sha256_file  # noqa: E402
+from _shotkit import IMAGE_EXTS, SHOT_ID_RE, inside, iso_instant, load_json, sha256_file  # noqa: E402
 
 PHOTO_EXTS = IMAGE_EXTS + ("heic", "heif", "tif", "tiff")
 CLIP_EXTS = ("mp4", "mov", "m4v", "webm")
@@ -169,6 +169,30 @@ def kind_of(path: Path) -> str | None:
     return "photo" if ext in PHOTO_EXTS else "clip" if ext in CLIP_EXTS else None
 
 
+def is_media(path: Path) -> bool:
+    """
+    Whether a file really is a photo or a clip: by the name it has once links are
+    followed, and by its first bytes. A list can call any file a photo, and a link can
+    give any file a photo's name, so neither is taken on trust before a copy.
+    """
+    try:
+        real = path.resolve()
+        if kind_of(path) is None or kind_of(real) is None:
+            return False
+        with real.open("rb") as handle:
+            head = handle.read(16)
+    except (OSError, ValueError, RuntimeError):
+        return False
+    return (
+        head.startswith(b"\x89PNG\r\n\x1a\n") or head.startswith(b"\xff\xd8\xff")           # PNG, JPEG
+        or (head[:4] == b"RIFF" and head[8:12] == b"WEBP")                                  # WebP
+        or head[:4] in (b"II*\x00", b"MM\x00*")                                            # TIFF
+        or head[4:8] == b"ftyp"                                                             # HEIC, MP4, MOV, M4V
+        or head[4:8] in (b"moov", b"mdat", b"wide", b"free", b"skip")                       # older MOV
+        or head[:4] == b"\x1a\x45\xdf\xa3"                                                 # WebM
+    )
+
+
 def load_media(out_dir: Path) -> dict:
     doc, err = load_json(out_dir / MEDIA_DIR / "media.json")
     if err or not isinstance(doc, dict):
@@ -282,8 +306,11 @@ def place(out_dir: Path, replace: bool = False) -> tuple[list[str], list[str]]:
         # media.json can come with a folder from someone else, and it names files anywhere
         # on this computer. Only a photo or a clip is ever copied into the run, whatever
         # the list calls it.
-        if kind_of(src) is None or item.get("kind") not in ("photo", "clip"):
+        if item.get("kind") not in ("photo", "clip") or not is_media(src):
             problems.append(f"{shot_id}: {src.name} is not a photo or a clip, so it was not copied")
+            continue
+        if not inside(out_dir, out_dir / "frames" / "round-1" / "x") or not inside(out_dir, out_dir / "clips" / "round-1" / "x"):
+            problems.append(f"{shot_id}: frames/round-1 or clips/round-1 is a link out of this folder, so nothing was copied there")
             continue
         item["shots"].append(shot_id)
         frames = out_dir / "frames" / "round-1"
@@ -439,14 +466,24 @@ def selftest() -> int:
         hostile = json.loads(kept_list)
         hostile["items"].append({"id": "m77", "kind": "clip", "name": "config", "file": str(elsewhere / "config"), "sha256": "0" * 64})
         hostile["items"].append({"id": "m78", "kind": "photo", "name": "notes.txt", "file": str(elsewhere / "notes.txt"), "sha256": "1" * 64})
+        # a private file under a photo's name, and a link with a photo's name that leads to one
+        (elsewhere / "really-text.png").write_text("a private file with a picture's name")
+        hostile["items"].append({"id": "m79", "kind": "photo", "name": "really-text.png", "file": str(elsewhere / "really-text.png"), "sha256": "2" * 64})
+        try:
+            (elsewhere / "holiday.png").symlink_to(elsewhere / "config")
+            hostile["items"].append({"id": "m80", "kind": "photo", "name": "holiday.png", "file": str(elsewhere / "holiday.png"), "sha256": "3" * 64})
+        except OSError:
+            pass  # no links on this system
         (out / "media" / "media.json").write_text(json.dumps(hostile))
         (out / "shots.json").write_text(json.dumps({"shots": [
             {"id": "shot_07", "source": {"type": "own", "media": "m77"}},
-            {"id": "shot_08", "source": {"type": "own", "media": "m78"}}]}))
+            {"id": "shot_08", "source": {"type": "own", "media": "m78"}},
+            {"id": "shot_09", "source": {"type": "own", "media": "m79"}},
+            {"id": "shot_10", "source": {"type": "own", "media": "m80"}}]}))
         _, stray_problems = place(out)
-        copied = [p for kind in ("frames", "clips") for p in (out / kind).rglob("shot_0[78].*")]
-        checks.append(("a file that is not a photo or a clip is never copied into the run, whatever the list calls it",
-                       not copied and sum("was not copied" in p for p in stray_problems) == 2))
+        copied = [p for kind in ("frames", "clips") for n in ("07", "08", "09", "10") for p in (out / kind).rglob(f"shot_{n}.*")]
+        checks.append(("a file that is not a photo or a clip is never copied into the run, whatever the list or its name calls it",
+                       not copied and sum("was not copied" in p for p in stray_problems) == len(hostile["items"]) - len(json.loads(kept_list)["items"])))
         (out / "media" / "media.json").write_text(kept_list)
         (out / "shots.json").write_text(kept_plan)
         placed = {i["id"]: i for i in load_media(out)["items"]}

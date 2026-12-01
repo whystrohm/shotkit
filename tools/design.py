@@ -41,6 +41,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shotkit import (  # noqa: E402
+    own_file,
     SHOT_ID_RE,
     folder_ref,
     HEX_RE, REPO_ROOT, as_overlay_ids, critique_paths, load_json, parse_font_spec, parse_palette,
@@ -182,12 +183,26 @@ def fetch_fonts(body: str) -> str | None:
 
 
 def own_stylesheet(css: str) -> bool:
-    """Whether a stylesheet is safe to put in the page: no markup, no @import, and no
-    address that is not font data already embedded in it."""
+    """
+    Whether a stylesheet is the kind this tool writes: its one comment line, then
+    @font-face blocks whose only address is font data already embedded in them.
+
+    The cache goes into a style element as it is, so anything else is refused: markup,
+    an escape (a backslash can spell @import or url() in a way a plain search misses),
+    any other at-rule, and any address that is not embedded font data.
+    """
     import re
-    if "<" in css or "@import" in css.lower():
+    body = re.sub(r"\A/\*[^*]*\*/", "", css, count=1)
+    if "<" in body or "\\" in body or "/*" in body:
         return False
-    return all(target.strip().strip("'\"").startswith("data:") for target in re.findall(r"url\(([^)]*)\)", css, re.IGNORECASE))
+    if any(rule.lower() != "@font-face" for rule in re.findall(r"@[A-Za-z-]+", body)):
+        return False
+    if re.search(r"image-set|expression|behavior", body, re.IGNORECASE):
+        return False
+    targets = re.findall(r"url\(([^)]*)\)", body, re.IGNORECASE)
+    if len(targets) != len(re.findall(r"url", body, re.IGNORECASE)):
+        return False
+    return all(target.strip().strip("'\"").startswith("data:font/") for target in targets)
 
 
 def fonts_css(out_dir: Path, body: str, web_fonts: bool = True) -> tuple[str, str]:
@@ -302,14 +317,14 @@ def draw(out_dir: Path, browser: str | None = "find", into: Path | None = None, 
     return receipt
 
 
-def check(out_dir: Path) -> tuple[list[str], list[str]]:
+def check(out_dir: Path, web_fonts: bool = True) -> tuple[list[str], list[str]]:
     """Draw again and compare with the receipt. Returns (same, changed)."""
     out_dir = out_dir.resolve()
     receipt, err = load_json(out_dir / RECEIPT)
     if err or not isinstance(receipt, dict):
         raise Stop(f"nothing to check against: {err or RECEIPT + ' is not an object'}. Run design first.")
     with tempfile.TemporaryDirectory() as tmp:
-        again = draw(out_dir, into=Path(tmp), web_fonts=receipt.get("fonts") != "system")
+        again = draw(out_dir, into=Path(tmp), web_fonts=web_fonts and receipt.get("fonts") != "system")
     if again.get("fonts") != receipt.get("fonts", "brand"):
         raise Stop("the brand's typeface could not be loaded this time, so the pictures cannot be compared. "
                    "Connect once and run this again.")
@@ -317,7 +332,7 @@ def check(out_dir: Path) -> tuple[list[str], list[str]]:
     for shot_id, was in sorted((receipt.get("frames") or {}).items()):
         now = (again["frames"].get(shot_id) or {}).get("sha256")
         on_disk = out_dir / str(was.get("path"))
-        if now == was.get("sha256") and on_disk.is_file() and sha256_file(on_disk) == now:
+        if now == was.get("sha256") and own_file(out_dir, on_disk) and sha256_file(on_disk) == now:
             same.append(shot_id)
         else:
             changed.append(shot_id)
@@ -349,7 +364,9 @@ def selftest() -> int:
         # a font cache that is not a stylesheet, and a plan whose shot id is a path
         from unittest import mock
         refused = []
-        for bad in ("</style><script>1</script>", "@font-face{src:url(https://evil.test/f.woff2)}", "@import 'https://evil.test/x.css';"):
+        for bad in ("</style><script>1</script>", "@font-face{src:url(https://evil.test/f.woff2)}", "@import 'https://evil.test/x.css';",
+                    "@\\69mport 'https://evil.test/x.css';", "@font-face{src:\\75rl(https://evil.test/f.woff2)}",
+                    "a{background:image-set('https://evil.test/x.png' 1x)}", "@font-face{src:url(data:text/html;base64,AAAA)}"):
             (run / FONTS).write_text("/* Inter */\n" + bad)
             with mock.patch(f"{__name__}.fetch_fonts", return_value=None):
                 refused.append(fonts_css(run, "Inter") == ("", "system"))
@@ -436,7 +453,7 @@ def main() -> int:
                 print(f"  {shot_id}  {card['kind']:<8} {(done.get(shot_id) or {}).get('path') or 'not drawn yet'}")
             return 0
         if args.check:
-            same, changed = check(args.output_dir)
+            same, changed = check(args.output_dir, web_fonts=not args.no_web_fonts)
             for shot_id in same:
                 print(f"  ok    {shot_id} is the same picture")
             for shot_id in changed:

@@ -49,6 +49,8 @@ from _shotkit import (
     capability_map,
     folder_ref,
     inside,
+    is_picture,
+    own_file,
     is_unconfigured,
     iso_instant,
     load_json,
@@ -160,6 +162,8 @@ def read_prompts(out_dir: Path) -> tuple[dict[str, dict[str, list]], list[str]]:
     seen: list[str] = []
     for round_no, directory in round_dirs(out_dir, "prompts"):
         for path in sorted(directory.glob("*.txt")):
+            if not own_file(out_dir, path):
+                continue
             generator, revised = generator_of(path)
             parsed = parse_prompt_file(path)
             if not parsed["blocks"]:
@@ -197,7 +201,7 @@ def read_compared(out_dir: Path, data: dict, lock_names: dict[str, str]) -> list
         changed = None
         if isinstance(ref, str) and digest:
             path = out_dir / ref
-            if not path.is_file() or out_dir.resolve() not in path.resolve().parents:
+            if not own_file(out_dir, path):
                 changed = "missing"
             else:
                 changed = sha256_file(path) != digest
@@ -226,8 +230,8 @@ def read_critiques(out_dir: Path, lock_names: dict[str, str] | None = None) -> d
             # the case when a run is shared with smaller copies of its frames.
             image_ok = None
             if image_ref and data.get("image_sha256"):
-                image = out_dir / image_ref
-                if not image.exists():
+                image = out_dir / str(image_ref)
+                if not own_file(out_dir, image):
                     image_ok = "missing"
                 else:
                     image_ok = sha256_file(image) == data["image_sha256"]
@@ -269,14 +273,14 @@ def read_frames(out_dir: Path, shot_id: str, inline: bool) -> list[dict]:
     for round_no, directory in round_dirs(out_dir, "frames"):
         for ext in IMAGE_EXTS:
             path = directory / f"{shot_id}.{ext}"
-            if path.exists():
+            if own_file(out_dir, path):
                 frames.append(frame_entry(out_dir, path, round_no, inline))
                 break
     if not frames:
         legacy = out_dir / "generated"
         for ext in IMAGE_EXTS:
             path = legacy / f"{shot_id}.{ext}"
-            if path.exists():
+            if own_file(out_dir, path):
                 frames.append(frame_entry(out_dir, path, 1, inline))
                 break
     return frames
@@ -288,7 +292,7 @@ def read_clips(out_dir: Path, shot_id: str) -> list[dict]:
     for round_no, directory in round_dirs(out_dir, "clips"):
         for ext in CLIP_EXTS:
             path = directory / f"{shot_id}.{ext}"
-            if path.exists():
+            if own_file(out_dir, path):
                 rel = str(path.relative_to(out_dir))
                 clips.append({"round": round_no, "path": rel, "src": rel, "bytes": path.stat().st_size})
                 break
@@ -367,8 +371,10 @@ def read_media(out_dir: Path, inline: bool) -> dict:
             continue
         thumbs = []
         for rel in raw.get("thumbs") or []:
-            path = (out_dir / str(rel)).resolve()
-            if out_dir.resolve() not in path.parents or not path.is_file():
+            # A thumb is a picture of this run, named by a plain path. Anything else,
+            # an address or a hidden or outside file, is left out.
+            path = folder_ref(out_dir, rel)[1]
+            if path is None or not own_file(out_dir, path) or not is_picture(path):
                 continue
             if inline:
                 thumbs.append("data:image/jpeg;base64," + base64.b64encode(path.read_bytes()).decode("ascii"))
@@ -548,7 +554,7 @@ def check_inputs(out_dir: Path, run_doc: dict) -> list[dict]:
 
     def add(rel: str) -> None:
         path = out_dir / rel
-        if rel in listed or not path.is_file():
+        if rel in listed or not own_file(out_dir, path):
             return
         listed.add(rel)
         sha = sha256_file(path)
@@ -565,7 +571,9 @@ def check_inputs(out_dir: Path, run_doc: dict) -> list[dict]:
                 if path.is_file() and not path.name.startswith("."):
                     add(str(path.relative_to(out_dir)))
     for rel, _ in pinned.items():
-        if rel not in listed and not (out_dir / rel).exists():
+        # Only a plain path in this folder is reported as missing. The list never says
+        # whether a path outside it exists.
+        if rel not in listed and folder_ref(out_dir, rel)[1] is not None and not (out_dir / rel).exists():
             files.append({"path": rel, "bytes": 0, "sha": "", "state": "missing"})
     return files
 
@@ -982,7 +990,7 @@ def build(out_dir: Path, inline_images: bool = False, rendered_at: str | None = 
 
     project = shots_doc.get("project") or {}
     brand_ref, brand_path = folder_ref(out_dir, shots_doc.get("brand_lock_ref"), "brand-lock.snapshot.md")
-    if brand_path is not None:
+    if brand_path is not None and (own_file(out_dir, brand_path) or not brand_path.exists()):
         brand = read_brand(brand_path)
     else:
         # The lock's whole text goes into the page. A plan that points it outside the
@@ -1252,9 +1260,11 @@ def save_frame(out_dir: Path, shot_id: str, content_type: str, body: bytes) -> t
         })
     directory = out_dir / "frames" / f"round-{target}"
     directory.mkdir(parents=True, exist_ok=True)
+    if not inside(out_dir, directory / "x"):
+        return (409, {"error": f"frames/round-{target} is a link out of this folder, so nothing was written there."})
     for old in IMAGE_EXTS:
         stale = directory / f"{shot_id}.{old}"
-        if stale.exists():
+        if stale.exists() or stale.is_symlink():
             stale.unlink()
     path = directory / f"{shot_id}.{ext}"
     path.write_bytes(body)
@@ -1315,6 +1325,10 @@ def client_preview(out_dir: Path, auto_print: bool, web_fonts: bool = True) -> s
     return page
 
 
+class BadRequest(Exception):
+    """A request whose path cannot be read. Answered 400, with nothing to say in the terminal."""
+
+
 def make_server(out_dir: Path, port: int, web_fonts: bool = True):
     """The live board's server, bound to this machine only, or None when no port is free."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1323,6 +1337,9 @@ def make_server(out_dir: Path, port: int, web_fonts: bool = True):
     root = out_dir.resolve()
 
     class Handler(BaseHTTPRequestHandler):
+        # A client that says it will send a body and then stops is dropped, not waited on.
+        timeout = 60
+
         def log_message(self, *_):  # the terminal stays readable
             pass
 
@@ -1331,6 +1348,7 @@ def make_server(out_dir: Path, port: int, web_fonts: bool = True):
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(body)
 
@@ -1352,11 +1370,8 @@ def make_server(out_dir: Path, port: int, web_fonts: bool = True):
 
         def body_length(self) -> int:
             """The Content-Length, or -1 when it is missing its number or below zero."""
-            try:
-                length = int(self.headers.get("Content-Length") or 0)
-            except ValueError:
-                return -1
-            return length if length >= 0 else -1
+            text = (self.headers.get("Content-Length") or "0")
+            return int(text) if text.isascii() and text.isdigit() and len(text) < 12 else -1
 
         def answer(self, handle) -> None:
             if not self.allowed():
@@ -1364,8 +1379,7 @@ def make_server(out_dir: Path, port: int, web_fonts: bool = True):
                 return
             try:
                 handle()
-            except ValueError:
-                # A path or a length that cannot be read.
+            except BadRequest:
                 self.refuse(400, "bad request")
             except (Exception, SystemExit) as problem:
                 # A broken file in the run folder. Say which in the terminal, and answer plainly.
@@ -1385,6 +1399,13 @@ def make_server(out_dir: Path, port: int, web_fonts: bool = True):
         def do_POST(self):
             self.answer(self.post)
 
+        def other(self):
+            # The board reads with GET and writes with POST. Nothing else is answered,
+            # and the address check comes first for these too.
+            self.answer(lambda: self.refuse(405, "the board answers GET and POST"))
+
+        do_HEAD = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = other
+
         def get(self):
             url = urlparse(self.path)
             if url.path in ("/", "/board.html"):
@@ -1401,7 +1422,10 @@ def make_server(out_dir: Path, port: int, web_fonts: bool = True):
             if url.path == "/__stamp":
                 self.send(200, tree_stamp(root).encode(), "text/plain")
                 return
-            target = (root / unquote(url.path).lstrip("/")).resolve()
+            try:
+                target = (root / unquote(url.path).lstrip("/")).resolve()
+            except (ValueError, OSError, RuntimeError):
+                raise BadRequest() from None
             hidden = any(part.startswith(".") for part in target.relative_to(root).parts) if root in target.parents else True
             if hidden or not target.is_file():
                 self.send(404, b"not found", "text/plain")
@@ -1656,6 +1680,9 @@ def served_checks(run_dir: Path, links_fonts: bool) -> list[tuple[str, bool]]:
         with contextlib.redirect_stderr(io.StringIO()):
             broken = ask("GET", "/")
         plan_file.write_text(kept_plan)
+        head_elsewhere = ask("HEAD", "/", {"Host": f"evil.test:{port}"})
+        put_own = ask("PUT", "/shots.json", body=b"{}")
+        loose_length = ask("POST", "/__frame?shot=shot_01", {"Content-Type": "image/png"}, raw_length="+5")
         still_up = ask("GET", "/__stamp")
     finally:
         server.shutdown()
@@ -1673,7 +1700,9 @@ def served_checks(run_dir: Path, links_fonts: bool) -> list[tuple[str, bool]]:
         ("the live board serves no hidden file and nothing above the folder", hidden[0] == 404 and climbed[0] == 404),
         ("a malformed path or length gets a plain refusal, and the board stays up",
          nul[0] == 400 and bad_length[0] == 400 and below_zero[0] == 400 and still_up[0] == 200
-         and broken[0] == 500 and b"could not be built" in broken[2]),
+         and broken[0] == 500 and b"could not be built" in broken[2] and loose_length[0] == 400),
+        ("every other kind of request is refused, under the board's own address or any other",
+         head_elsewhere[0] == 403 and put_own[0] == 405),
         ("a page that sits in the folder is served as a stranger to the board",
          page[0] == 200 and "sandbox" in page[1].get("Content-Security-Policy", "") and page[1].get("X-Content-Type-Options") == "nosniff"),
     ]
@@ -1829,6 +1858,46 @@ def selftest() -> int:
     odd_plan["shots"][0]["on_screen_text"] = ["../../x"]
     (served_dir / "shots.json").write_text(json.dumps(odd_plan))
     odd_board, odd_warn = build(served_dir, rendered_at=pinned)
+    # a plan that names a hidden file in the folder as its brand lock
+    (served_dir / ".env").write_text("FAL_KEY=SECRET-IN-ENV\n")
+    hidden_plan = dict(odd_plan, brand_lock_ref=".env")
+    (served_dir / "shots.json").write_text(json.dumps(hidden_plan))
+    hidden_html = render(build(served_dir, inline_images=True, rendered_at=pinned)[0])
+    (served_dir / "shots.json").write_text(json.dumps(odd_plan))
+    (served_dir / ".cache").mkdir()
+    (served_dir / ".cache" / "shot_01.png").write_bytes(b"\x89PNGx")
+    hidden_rule = (not own_file(served_dir, served_dir / ".env") and not own_file(served_dir, served_dir / ".cache" / "shot_01.png")
+                   and own_file(served_dir, served_dir / "shots.json") and not own_file(served_dir, served_dir / "frames"))
+    shutil.rmtree(served_dir / ".cache")
+    (served_dir / ".env").unlink()
+    # a round folder that is a link out, a thumb that is an address, a critique that points at a device
+    (own_tmp / "elsewhere").mkdir()
+    (own_tmp / "elsewhere" / "private-notes.txt").write_text("PRIVATE-FILE-NAME")
+    listed_ok = True
+    try:
+        (served_dir / "frames" / "round-7").symlink_to(own_tmp / "elsewhere", target_is_directory=True)
+        (served_dir / "prompts" / "round-7").symlink_to(own_tmp / "elsewhere", target_is_directory=True)
+        linked_board = build(served_dir, rendered_at=pinned)[0]
+        listed_ok = "private-notes" not in json.dumps(linked_board) and not any(n == 7 for n, _ in round_dirs(served_dir, "frames"))
+        (served_dir / "frames" / "round-7").unlink()
+        (served_dir / "prompts" / "round-7").unlink()
+    except OSError:
+        pass  # no links on this system
+    (served_dir / "media" / "thumbs").mkdir(parents=True, exist_ok=True)
+    (served_dir / "http:" / "evil.test").mkdir(parents=True)
+    (served_dir / "http:" / "evil.test" / "x.png").write_bytes(b"\x89PNGx")
+    (served_dir / "media" / "media.json").write_text(json.dumps({"version": 1, "sources": [], "items": [
+        {"id": "m01", "name": "a.png", "kind": "photo", "thumbs": ["http://evil.test/x.png", ".env", "shots.json"]}]}))
+    thumbs_seen = build(served_dir, rendered_at=pinned)[0]["media"]["items"][0].get("thumbs")
+    shutil.rmtree(served_dir / "http:")
+    (served_dir / "media" / "media.json").unlink()
+    crit = next((served_dir / "critiques").rglob("*.critique.json"))
+    crit_doc = json.loads(crit.read_text())
+    crit_kept = crit.read_text()
+    crit_doc.update(image_ref="/dev/zero", image_sha256="0" * 64)
+    crit.write_text(json.dumps(crit_doc))
+    device_board = build(served_dir, rendered_at=pinned)[0]   # must return, not read the device forever
+    crit.write_text(crit_kept)
     # a frame that is a link out of the folder is shown, never embedded
     (own_tmp / "outside-frame.png").write_bytes(b"\x89PNG-OUTSIDE-BYTES")
     link_frame = served_dir / "frames" / "round-1" / "shot_01.png"
@@ -1922,6 +1991,12 @@ def selftest() -> int:
         ("an overlay whose id is a path is dropped, and the board says the shot's overlay is missing",
          all(o["id"] != "../../x" for sh in odd_board["shots"] for o in sh["overlays"]) and any("../../x" in w for w in odd_warn)),
         ("a frame that is a link out of the run folder is never embedded in a portable board", link_ok),
+        ("a hidden file such as .env is never taken as the brand lock", "SECRET-IN-ENV" not in hidden_html),
+        ("a hidden file, a file in a hidden folder and a folder are never a run's own file", hidden_rule),
+        ("a round folder that is a link out of the run folder is not a round, and its files are not listed", listed_ok),
+        ("a thumb that is an address, a hidden file or not a picture is left out", thumbs_seen == []),
+        ("a critique that points outside the folder is reported missing, and nothing outside is read",
+         any(c.get("image_ok") == "missing" for sh in device_board["shots"] for c in sh.get("critiques") or [])),
         ("a lock picture outside the run folder is never read", next(k for k in long_outside["locks"] if k["id"] == "lock_mara")["picture"] is None),
         ("a shot carries its camera position, lens, locks and line",
          long_by["shot_007"]["setup"] == "single" and long_by["shot_007"]["lens_mm"] == 85 and long_by["shot_007"]["speech"]["on_camera"] is True),

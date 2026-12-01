@@ -57,7 +57,7 @@ It lists each request and anything it will skip, with the reason.
 ~/.claude/shotkit-tools/sk generate output/ --model flux --yes
 ```
 
-Each still is saved as `output/frames/round-N/shot_NN.png`. A live board picks them up
+Each still is saved as `output/frames/round-N/shot_NN`, with the suffix of the format fal returned, usually `.png`. A live board picks them up
 as they land. Then ask Claude to check the new frames.
 
 In Claude Code you can just ask: "Make the frames with Flux on fal." Claude shows you
@@ -129,6 +129,7 @@ and the length.
 | `--sound` | ask a video model that offers sound to add it, without changing `shots.json` |
 | `--workers 3` | how many requests run at once |
 | `--max-jobs 20` | the most requests one run may send. A plan over it sends nothing and says how many it would have sent |
+| `--resend` | give up on a request an earlier run sent and never saved, and send the shot again. fal may bill both |
 | `--yes` | send the requests |
 
 ## What it will not do
@@ -139,17 +140,21 @@ and the length.
   revised.
 - **Send more than you meant.** With `--yes`, a run stops before it sends anything when
   the plan holds more than `--max-jobs` requests, 20 unless you raise it.
-- **Lose track of a request.** Each one is written to `output/generations.jsonl` with
-  its fal request id the moment it is submitted, and again with the saved file's hash.
-- **Send a shot twice because a run was cut off.** If the connection drops, a result
-  will not download or the key is refused, run the same command again. It asks fal for
-  the request it already sent and saves that. It sends the shot again only when fal says
-  the request failed or no longer knows it, or after three runs could not bring it back.
-  One case is not covered: if the reply to the submit itself is lost, there is no id to
-  ask for.
-- **Send your key anywhere but fal's queue.** A status address in a reply is used only
-  when it is on the queue's own host, a request that carries the key follows no
-  redirect, and a result is fetched over https.
+- **Send anything it cannot write down.** The log, `output/generations.jsonl`, is opened
+  before the first request. Each request is written there with its fal request id the
+  moment it is submitted, and again with the saved file's hash.
+- **Send a shot twice on its own.** If the connection drops, a result will not download
+  or the key is refused, the request stays open. Run the same command again: it asks
+  fal for the request it already sent and saves that. It sends the shot again only when
+  fal says the request failed, finished with an error or is unknown. To give up on an
+  open request yourself and send the shot again, add `--resend`; fal may bill both. One
+  case is not covered: if the reply to the submit itself is lost, there is no id to ask
+  for.
+- **Write outside the run folder.** A round folder or a frame that is a link out of the
+  run folder is skipped, with the reason, before anything is paid for.
+- **Send your key anywhere but fal's queue.** An address in a reply or in the log is
+  used only when it is on the queue's own host for that request, a request that carries
+  the key follows no redirect, and a result is fetched over https.
 
 ## What you get, and what you do not
 
