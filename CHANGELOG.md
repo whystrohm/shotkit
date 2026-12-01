@@ -4,6 +4,32 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- **Long form: trailers, films and scenes.** A new skill, `long-form-architect`, plans a
+  piece that runs minutes. It asks its questions first, one at a time. It writes the
+  story in half a page and stops for a yes, then the sections, the scenes and the shot
+  count and stops again, then the shot list. `/shotkit` sends a brief there when it
+  names a trailer, a film, a scene or an episode, runs past about 90 seconds, or points
+  at a script. See `docs/long-form.md`.
+- **Scenes, locks and coverage in the plan.** `shots.json` version 1.3 adds `scenes`
+  (one place, one hour, one light each), `locks` (one fixed sentence, and later one
+  approved picture, for each person, place and prop that comes back), and per shot
+  `scene`, `setup`, `lens_mm`, `locks`, `derives_from` and `speech`. Every field is
+  optional. A 1.2 plan is a valid 1.3 plan.
+- **Checks for a long plan.** `sk validate` checks that every shot's scene and locks
+  exist, that coverage is made from a master in its own scene, that lenses stay inside
+  the piece's set, and that a line on camera fits its shot. It warns about a scene with
+  no master and an over-shoulder with no partner.
+- **A long piece on the start page.** An empty live board now offers three ways to
+  begin: your own footage, a brief, or a trailer, film or scene.
+- **Example:** `skills/long-form-architect/examples/the-orchard-three-scenes`, an
+  invented piece in three scenes: 14 shots, 11 to film and 3 to generate.
+
+### Fixed
+
+- The Claude.ai guide and the code comments said five skills. There are seven.
+
 ## [3.8.0] - 2026-11-23
 
 Everything since 3.7.0-rc.3, and the first final release with Canvas.

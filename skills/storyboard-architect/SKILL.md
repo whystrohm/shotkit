@@ -21,6 +21,8 @@ Trigger this skill when the user:
 
 If the user only wants prompts for an image generator (no narrative structure), use `visual-prompt-forge` directly instead.
 
+If the piece is a trailer, a film, a scene with dialogue or an episode, or runs past about 90 seconds, use `long-form-architect`. It plans in scenes and writes the same files.
+
 ## What you produce
 
 For every storyboard run, create this exact set of files in the working output directory:
@@ -357,7 +359,8 @@ Must validate against `templates/shots.schema.json`. The structure is:
 ```
 
 Write `1.2` for new storyboards. `1.0` and `1.1` files stay valid; the array form of
-`on_screen_text` and the hashed `assets` block need `1.2`.
+`on_screen_text` and the hashed `assets` block need `1.2`. `1.3` adds the long-form
+fields that `long-form-architect` writes (scenes, locks, coverage). Use it only for those.
 
 A shot may also carry a `source`, when the run starts from the user's own photos and
 clips. `{"type": "own", "media": "m03", "in": 0.5, "out": 3.5}` puts their file on the

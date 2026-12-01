@@ -228,6 +228,7 @@ Two real WhyStrohm runs. Each picture opens the live board.
 | `shotkit` | Runs the others in order and opens the board |
 | `brand-lock-extractor` | Website, PDF or screenshots → `brand-lock.md` |
 | `storyboard-architect` | Brief → `storyboard.md` and `shots.json` |
+| `long-form-architect` | Idea or script → a trailer, film or scene planned in scenes, with locks for people and places |
 | `visual-prompt-forge` | Shots → prompts for 10 generators |
 | `visual-asset-critic` | Frame and intent → a verdict and `critique.json` |
 | `storyboard-html-preview` | Storyboard → one shareable page |
@@ -262,6 +263,7 @@ board, a fictional software launch.
 
 [Quickstart](https://whystrohm.com/shotkit/docs/quickstart) ·
 [Your own photos and clips](docs/own-media.md) ·
+[Trailers, films and scenes](docs/long-form.md) ·
 [Frames and clips with fal.ai](docs/generate-with-fal.md) ·
 [Designed frames](docs/designed-frames.md) ·
 [Export](docs/export.md) ·

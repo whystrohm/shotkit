@@ -12,7 +12,7 @@ Three things go in, because the skills reference all three. They run the board a
 the validators from shotkit-tools/, and a brief that names no brand uses the starter
 pack in shotkit-brand-packs/.
 
-  ~/.claude/skills/               six skills: /shotkit, which runs the other five
+  ~/.claude/skills/               seven skills: /shotkit, which runs the other six
   ~/.claude/shotkit-tools/        the board, the validators, the `sk` launcher, VERSION
   ~/.claude/shotkit-brand-packs/  the starter pack, the blank template and examples
 
@@ -66,6 +66,7 @@ SKILLS=(
   "shotkit"
   "brand-lock-extractor"
   "storyboard-architect"
+  "long-form-architect"
   "visual-prompt-forge"
   "visual-asset-critic"
   "storyboard-html-preview"

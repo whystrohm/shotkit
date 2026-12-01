@@ -2,7 +2,7 @@
 """
 Validate that every *.schema.json file shotkit ships is itself valid JSON Schema.
 
-Scope. Only the five shotkit skill directories are searched. After ./install.sh the
+Scope. Only the shotkit skill directories are searched. After ./install.sh the
 tools sit in ~/.claude/shotkit-tools/, and searching everything under ~/.claude would
 judge files that belong to other tools.
 
@@ -29,7 +29,7 @@ from _shotkit import SKILLS_ROOT, shotkit_skill_dirs, shown_path
 
 
 def find_schema_files(skills_root: Path | None = None) -> list[Path]:
-    """Every *.schema.json under the five shotkit skill directories."""
+    """Every *.schema.json under the shotkit skill directories."""
     found: list[Path] = []
     for skill_dir in shotkit_skill_dirs(skills_root):
         if skill_dir.is_dir():

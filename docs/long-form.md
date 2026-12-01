@@ -1,0 +1,139 @@
+# Trailers, films and scenes
+
+Shotkit plans short videos in beats. A piece that runs minutes is different. It has
+scenes, the same people and places come back, and it is made over days. From this
+version Shotkit plans those too.
+
+This page covers what is in the repo today: the planner, the plan format and its
+checks. What is still to come is listed at the end.
+
+## Start
+
+In Claude Code:
+
+```
+/shotkit plan a two-minute trailer from the script in script.md
+```
+
+or
+
+```
+/shotkit a three-minute short film about a woman who comes home to sell her father's orchard
+```
+
+Shotkit treats a brief as long when it names a trailer, a film, a scene with dialogue,
+an episode, a documentary, a brand film or a music video, when it asks for more than
+about 90 seconds, or when it points at a script.
+
+## It asks first
+
+A short video gets sensible defaults and no questions. A long one gets questions, one
+at a time, because a wrong guess costs days:
+
+1. What is it?
+2. How long?
+3. Is there a script?
+4. Where do the pictures come from: a shoot, footage you have, a generator, or a mix?
+5. Who is in it, and where?
+6. Do people speak on camera?
+7. Is there music?
+8. What should it look like?
+9. Where will it be shown?
+10. What is fixed?
+
+It skips whatever the brief or your files already answer. Most briefs need three or
+four. Every answer is kept in `story.md`, marked given, asked or assumed.
+
+## Three stops
+
+| Stop | You see | You say |
+|---|---|---|
+| 1. The story | One sentence, half a page, and the people | Yes, or what to change |
+| 2. The count | Sections with times, the scene list, how many shots, how many to film and to generate | Yes, or make it shorter |
+| 3. The board | Every shot as a drawn panel, in order | What to do next |
+
+Nothing has been generated or filmed by stop 3, and nothing has cost anything.
+
+## What a long plan holds
+
+**Scenes.** A scene is one place at one hour, with one light. Every shot belongs to a
+scene and inherits its light.
+
+**Coverage.** A scene with people talking is planned from several camera positions: a
+master that shows everyone, a pair of over-the-shoulder shots, a close shot of each
+person, an insert of what matters. Each shot says which it is.
+
+**Locks.** Every person, place and prop that comes back gets a lock: one fixed
+sentence, and later one approved picture. Every shot that shows the thing names the
+lock. This is what keeps a face the same from the first shot to the last.
+
+**A source for every shot.** To film, your own footage, to generate, or drawn. A shot
+to generate says why it could not be filmed.
+
+**Lenses.** Three focal lengths for the whole piece.
+
+**Lines.** Every spoken line is written once, and each shot that carries one says
+whether the mouth is on camera.
+
+## Planning a real shoot
+
+A long plan is also a shoot plan. Shots to film are marked To shoot on the board. The
+shots that cannot be filmed (the weather, the crowd, the place that is gone, the view
+from the air) are marked To make, each with its reason. You can read the whole piece
+as drawn panels before a camera or a generator is involved.
+
+## The files
+
+```
+output/
+├── story.md                 the brief and who decided what, the story, the lines
+├── storyboard.md            by scene, then by shot
+├── shots.json               version 1.3, with scenes and locks
+├── run.json
+└── brand-lock.snapshot.md
+```
+
+A worked example is in
+[`skills/long-form-architect/examples/the-orchard-three-scenes`](../skills/long-form-architect/examples/the-orchard-three-scenes):
+an invented piece in three scenes, 14 shots, 11 to film and 3 to generate.
+
+## The checks
+
+`sk validate output/` checks a long plan for:
+
+- a shot in a scene that does not exist, or in no scene
+- a shot that shows a lock that does not exist
+- coverage that points at a master in another scene
+- a lens outside the piece's set
+- a line on camera too long for its shot
+- a scene with no shot that shows where everyone is (warning)
+- an over-the-shoulder shot with no partner (warning)
+
+## What the planner knows
+
+The skill carries six short reference files. They are plain text and worth reading:
+
+| File | Holds |
+|---|---|
+| `intake.md` | The questions, and when not to ask |
+| `forms.md` | How a trailer, a short film, a scene, an episode and others are built |
+| `coverage.md` | Camera positions, sides, lenses, one light per scene |
+| `continuity.md` | Locks, states, story time |
+| `making.md` | The order of work, drafts and takes, cost, the cut |
+| `faults.md` | What gives a generated picture away, for the review |
+
+The numbers for trailers come from our own frame-by-frame measurement of seven
+released trailers. The other forms carry no numbers yet.
+
+## Not in this version yet
+
+These are planned and not built. Until they are, a long plan stops at the board.
+
+- The board does not group shots by scene or show the locks.
+- Several takes of one shot, side by side, with one picked.
+- Switching a shot off, with the running time following.
+- Prompts for lock pictures and scene masters, and motion prompts that leave the look
+  out. Today's prompt rules repeat the series lock in every prompt, which is wrong for
+  a clip that starts from an approved still.
+- A check that compares a frame with its lock picture and its scene's master.
+- The cut: clip order, music timing and an edit list for a long piece.

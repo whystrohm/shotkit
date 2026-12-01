@@ -113,6 +113,8 @@ run "critique: fixtures"             "$TOOLS/validate_critique.py" --examples
 run "provenance: selftest"           "$TOOLS/validate_provenance.py" --selftest
 run "approvals: selftest"            "$TOOLS/approve.py" --selftest
 run "provenance: worked run"         "$TOOLS/validate_provenance.py" --examples --require-accept
+run "provenance: long-form example"  "$TOOLS/validate_provenance.py" \
+  skills/long-form-architect/examples/the-orchard-three-scenes
 # The featured example ships web-size JPEG copies of its frames, so the files the critic
 # hashed are not in the repo. Everything else in its chain is checked here. It is skipped
 # after an install, where the example's folder sits elsewhere.

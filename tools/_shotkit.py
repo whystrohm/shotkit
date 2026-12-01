@@ -30,13 +30,14 @@ INSTALLED = TOOLS_DIR.name == "shotkit-tools"
 SKILLS_ROOT = REPO_ROOT / "skills"
 BRAND_PACKS_DIR = REPO_ROOT / ("shotkit-brand-packs" if INSTALLED else "brand-packs")
 
-# The six skills shotkit ships. install.sh installs exactly these. After an install,
+# The seven skills shotkit ships. install.sh installs exactly these. After an install,
 # ~/.claude/skills/ also holds every other skill the user has, so any tool that walks
-# skills/ walks these six and nothing else.
+# skills/ walks these seven and nothing else.
 SHOTKIT_SKILLS = (
     "shotkit",
     "brand-lock-extractor",
     "storyboard-architect",
+    "long-form-architect",
     "visual-prompt-forge",
     "visual-asset-critic",
     "storyboard-html-preview",
@@ -44,7 +45,7 @@ SHOTKIT_SKILLS = (
 
 
 def shotkit_skill_dirs(skills_root: Path | None = None) -> list[Path]:
-    """The five shotkit skill directories under skills_root, whether or not they exist."""
+    """The shotkit skill directories under skills_root, whether or not they exist."""
     root = skills_root or SKILLS_ROOT
     return [root / name for name in SHOTKIT_SKILLS]
 

@@ -18,7 +18,10 @@ Checks:
   6. Every overlay color appears in the brand-lock palette.
   7. brand_lock_ref resolves on disk.
   8. Every assets.generated[].generator is a real id in the capability matrix.
-  9. Warnings for prose leaks: on-screen copy repeated in a shot subject, raw hex in
+  9. Long form (version 1.3): every shot's scene and locks exist, coverage derives
+     from a master in its own scene, lenses stay inside the piece's set, a line on
+     camera fits its shot. Scenes with no master and unpaired over-shoulders warn.
+ 10. Warnings for prose leaks: on-screen copy repeated in a shot subject, raw hex in
      a shot subject, shot ids out of chronological order, overlay fonts not named in
      the brand-lock typography section.
 
@@ -63,6 +66,7 @@ OVERLAYS_SCHEMA = (
     / "text-overlays.schema.json"
 )
 EXAMPLES_DIR = REPO_ROOT / "skills" / "storyboard-architect" / "examples"
+LONG_FORM_EXAMPLES_DIR = REPO_ROOT / "skills" / "long-form-architect" / "examples"
 
 TIMING_TOLERANCE_S = 0.1
 
@@ -151,6 +155,142 @@ def check_version_features(shots: list[dict], version: str) -> list[str]:
                     f"requires version 1.1 or later (file declares 1.0)"
                 )
     return errors
+
+
+LONG_FORM_SHOT_FIELDS = ("scene", "setup", "lens_mm", "locks", "derives_from", "speech")
+LONG_FORM_PROJECT_FIELDS = ("form", "kind", "lenses_mm")
+MAX_LENSES = 4
+# People speak at about 150 words a minute. A line longer than this cannot fit its shot.
+WORDS_PER_SECOND = 2.5
+
+
+def check_long_form(data: dict) -> tuple[list[str], list[str]]:
+    """The long-form fields of version 1.3: scenes, locks, coverage, lenses and speech.
+
+    A plan with none of these fields passes untouched, so a 1.2 file behaves as before.
+    """
+    errors: list[str] = []
+    warnings: list[str] = []
+    version = data.get("version", "")
+    project = data.get("project") or {}
+    shots = data.get("shots") or []
+    scenes = data.get("scenes") or []
+    locks = data.get("locks") or []
+
+    used = [f"project.{k}" for k in LONG_FORM_PROJECT_FIELDS if k in project]
+    used += [k for k in ("scenes", "locks") if k in data]
+    for shot in shots:
+        used += [f"{shot.get('id')}.{k}" for k in LONG_FORM_SHOT_FIELDS if k in shot]
+    if not used:
+        return errors, warnings
+    if version != "1.3":
+        errors.append(
+            f"version: {used[0]} is a long-form field, which requires version 1.3 "
+            f"(file declares {version})"
+        )
+        return errors, warnings
+
+    scene_ids: dict[str, dict] = {}
+    for scene in scenes:
+        sid = scene.get("id")
+        if sid in scene_ids:
+            errors.append(f"long form: duplicate scene id '{sid}'")
+        scene_ids[sid] = scene
+    lock_ids: dict[str, dict] = {}
+    for lock in locks:
+        lid = lock.get("id")
+        if lid in lock_ids:
+            errors.append(f"long form: duplicate lock id '{lid}'")
+        lock_ids[lid] = lock
+
+    for lock in locks:
+        for state in lock.get("states") or []:
+            if state.get("from_scene") not in scene_ids:
+                errors.append(
+                    f"long form: lock {lock.get('id')} changes state from "
+                    f"'{state.get('from_scene')}', which is not a scene"
+                )
+    for scene in scenes:
+        place = scene.get("place")
+        if place is not None:
+            if place not in lock_ids:
+                errors.append(f"long form: {scene.get('id')} is set in '{place}', which is not a lock")
+            elif lock_ids[place].get("kind") != "place":
+                warnings.append(f"long form: {scene.get('id')} is set in '{place}', a lock of kind {lock_ids[place].get('kind')}, not place")
+        for person in scene.get("who") or []:
+            if person.get("lock") not in lock_ids:
+                errors.append(f"long form: {scene.get('id')} names '{person.get('lock')}', which is not a lock")
+
+    by_id = {shot.get("id"): shot for shot in shots}
+    long_piece = project.get("form") == "long"
+    if long_piece and not scenes:
+        errors.append("long form: project.form is long but the plan has no scenes")
+    in_scene: dict[str, list[dict]] = {sid: [] for sid in scene_ids}
+    for shot in shots:
+        sid, scene = shot.get("id"), shot.get("scene")
+        if scene is None:
+            if long_piece and not shot.get("optional"):
+                errors.append(f"long form: {sid} names no scene; every shot of a long piece belongs to one")
+        elif scene not in scene_ids:
+            errors.append(f"long form: {sid} is in '{scene}', which is not a scene")
+        else:
+            in_scene[scene].append(shot)
+        for lock in shot.get("locks") or []:
+            if lock not in lock_ids:
+                errors.append(f"long form: {sid} shows '{lock}', which is not a lock")
+        parent_id = shot.get("derives_from")
+        if parent_id is not None:
+            parent = by_id.get(parent_id)
+            if parent_id == sid:
+                errors.append(f"long form: {sid} derives from itself")
+            elif parent is None:
+                errors.append(f"long form: {sid} derives from '{parent_id}', which is not a shot")
+            elif parent.get("scene") != scene:
+                errors.append(
+                    f"long form: {sid} derives from {parent_id}, which is in another scene; "
+                    f"coverage is made from its own scene's master"
+                )
+            elif parent.get("setup") not in ("master", "establishing"):
+                warnings.append(f"long form: {sid} derives from {parent_id}, which is not a master or establishing shot")
+        speech = shot.get("speech")
+        if isinstance(speech, dict) and speech.get("on_camera"):
+            words = len(str(speech.get("line", "")).split())
+            length = float(shot.get("end", 0)) - float(shot.get("start", 0))
+            if length > 0 and words > WORDS_PER_SECOND * length:
+                warnings.append(
+                    f"long form: {sid} has a {words}-word line on camera in {length:g}s; "
+                    f"it takes about {words / WORDS_PER_SECOND:.0f}s to say"
+                )
+
+    for scene_id, members in in_scene.items():
+        if not members:
+            warnings.append(f"long form: {scene_id} has no shots")
+            continue
+        setups = [shot.get("setup") for shot in members]
+        if len(members) > 2 and not ({"master", "establishing"} & set(setups)):
+            warnings.append(
+                f"long form: {scene_id} has {len(members)} shots and no master or establishing shot; "
+                f"nothing shows where everyone is"
+            )
+        if setups.count("over-shoulder") % 2:
+            warnings.append(f"long form: {scene_id} has an over-shoulder with no partner the other way")
+
+    lens_set = project.get("lenses_mm")
+    lenses = sorted({shot["lens_mm"] for shot in shots if "lens_mm" in shot})
+    if lens_set:
+        for shot in shots:
+            if "lens_mm" in shot and shot["lens_mm"] not in lens_set:
+                errors.append(
+                    f"long form: {shot.get('id')} uses a {shot['lens_mm']:g} mm lens, "
+                    f"which is not in project.lenses_mm {lens_set}"
+                )
+    elif len(lenses) > MAX_LENSES:
+        warnings.append(
+            f"long form: {len(lenses)} focal lengths in use ({', '.join(f'{x:g}' for x in lenses)}); "
+            f"keep a piece to three, {MAX_LENSES} at most"
+        )
+
+    return errors, warnings
 
 
 def check_references(
@@ -422,6 +562,9 @@ def validate_set(shots_path: Path) -> tuple[list[str], list[str]]:
     duration = shots_data.get("project", {}).get("duration_s")
 
     errors += check_version_features(shots, shots_data.get("version", ""))
+    l_err, l_warn = check_long_form(shots_data)
+    errors += l_err
+    warnings += l_warn
 
     if isinstance(duration, (int, float)):
         t_err, t_warn = check_timing(shots, float(duration))
@@ -626,6 +769,93 @@ def selftest() -> int:
             print(f"  FAIL  selftest: {label}")
             ok = False
 
+    # Long form, version 1.3. Each case breaks one rule of a plan that otherwise passes.
+    def long_plan() -> dict:
+        return {
+            "version": "1.3",
+            "project": {"title": "t", "duration_s": 16, "aspect": "16:9", "form": "long", "kind": "scene",
+                        "lenses_mm": [28, 40, 85]},
+            "scenes": [{"id": "scene_01", "title": "The offer", "hour": "dusk", "light": "low sun from the left",
+                        "place": "lock_kitchen", "who": [{"lock": "lock_mara", "side": "left"}]}],
+            "locks": [
+                {"id": "lock_mara", "kind": "character", "name": "Mara", "sentence": "A woman of forty in a wax jacket."},
+                {"id": "lock_kitchen", "kind": "place", "name": "The kitchen", "sentence": "A farmhouse kitchen."},
+            ],
+            "shots": [
+                {"id": "shot_001", "start": 0, "end": 5, "scene": "scene_01", "setup": "master", "lens_mm": 28,
+                 "locks": ["lock_mara", "lock_kitchen"]},
+                {"id": "shot_002", "start": 5, "end": 9, "scene": "scene_01", "setup": "over-shoulder", "lens_mm": 40,
+                 "derives_from": "shot_001"},
+                {"id": "shot_003", "start": 9, "end": 13, "scene": "scene_01", "setup": "over-shoulder", "lens_mm": 40,
+                 "derives_from": "shot_001"},
+                {"id": "shot_004", "start": 13, "end": 16, "scene": "scene_01", "setup": "single", "lens_mm": 85,
+                 "locks": ["lock_mara"], "speech": {"speaker": "Mara", "line": "It was never for sale.", "on_camera": True}},
+            ],
+        }
+
+    def broken(change) -> list[str]:
+        doc = long_plan()
+        change(doc)
+        found, noted = check_long_form(doc)
+        return found + noted
+
+    def at(doc: dict, shot: int, **fields) -> None:
+        doc["shots"][shot].update(fields)
+
+    long_cases = [
+        ("a long-form field in a 1.2 file", lambda d: d.update(version="1.2")),
+        ("a shot in a scene that does not exist", lambda d: at(d, 1, scene="scene_09")),
+        ("a shot with no scene in a long piece", lambda d: d["shots"][1].pop("scene")),
+        ("a shot that shows a lock that does not exist", lambda d: at(d, 0, locks=["lock_tomas"])),
+        ("a scene set in a place that is not a lock", lambda d: d["scenes"][0].update(place="lock_barn")),
+        ("a scene that names a person who is not a lock", lambda d: d["scenes"][0].update(who=[{"lock": "lock_tomas"}])),
+        ("a duplicate lock id", lambda d: d["locks"].append(dict(d["locks"][0]))),
+        ("coverage that derives from a shot that does not exist", lambda d: at(d, 1, derives_from="shot_099")),
+        ("coverage that derives from another scene's shot",
+         lambda d: (d["scenes"].append({"id": "scene_02", "title": "x", "hour": "night", "light": "one lamp"}),
+                    at(d, 1, scene="scene_02"))),
+        ("a scene with no master", lambda d: at(d, 0, setup="single")),
+        ("an over-shoulder with no partner", lambda d: at(d, 2, setup="reaction")),
+        ("a lens outside the piece's set", lambda d: at(d, 3, lens_mm=135)),
+        ("a line on camera too long for its shot",
+         lambda d: d["shots"][3]["speech"].update(line="It was never for sale and you knew that when you came up the road")),
+        ("a lock that changes state from a scene that does not exist",
+         lambda d: d["locks"][0].update(states=[{"from_scene": "scene_07", "state": "coat torn"}])),
+        ("a long piece with no scenes", lambda d: (d.pop("scenes"), [s.pop("scene") for s in d["shots"]])),
+    ]
+    for label, change in long_cases:
+        if broken(change):
+            print(f"  ok    selftest: catches {label}")
+        else:
+            print(f"  FAIL  selftest: missed {label}")
+            ok = False
+
+    def five_lenses(doc: dict) -> None:
+        doc["project"].pop("lenses_mm")
+        doc["shots"].append({"id": "shot_005", "start": 16, "end": 17, "scene": "scene_01", "lens_mm": 18})
+        for shot, lens in zip(doc["shots"], (24, 28, 40, 85, 135)):
+            shot["lens_mm"] = lens
+
+    if broken(five_lenses):
+        print("  ok    selftest: catches five focal lengths in one piece")
+    else:
+        print("  FAIL  selftest: missed five focal lengths in one piece")
+        ok = False
+
+    found, noted = check_long_form(long_plan())
+    if found or noted:
+        print(f"  FAIL  selftest: a clean long-form plan should pass, got: {found + noted}")
+        ok = False
+    else:
+        print("  ok    selftest: a clean long-form plan passes")
+    short = {"version": "1.2", "project": {"title": "t", "duration_s": 30, "aspect": "9:16"},
+             "shots": [{"id": "shot_01", "start": 0, "end": 30}]}
+    if check_long_form(short) == ([], []):
+        print("  ok    selftest: a 1.2 plan with no long-form fields is left alone")
+    else:
+        print("  FAIL  selftest: a 1.2 plan with no long-form fields should pass untouched")
+        ok = False
+
     clean, clean_warn = check_timing(
         [
             {"id": "shot_01", "start": 0.0, "end": 2.0},
@@ -656,7 +886,7 @@ def main() -> int:
         return selftest()
 
     if "--examples" in args:
-        targets = sorted(EXAMPLES_DIR.glob("*/shots.json"))
+        targets = sorted(EXAMPLES_DIR.glob("*/shots.json")) + sorted(LONG_FORM_EXAMPLES_DIR.glob("*/shots.json"))
         if not targets:
             print(f"ERROR: no bundled examples found under {EXAMPLES_DIR}")
             return 1

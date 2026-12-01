@@ -63,6 +63,8 @@ ul, ol { list-style: none; }
 .next p { color: var(--mut); font-size: 13px; }
 .say { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 8px 8px 8px 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); font: 400 12px/1.45 var(--mono); }
 .say span { flex: 1; min-width: 0; }
+.also { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.also .say { margin-top: 8px; }
 .say em { font-style: normal; color: var(--acc); margin-right: 6px; }
 
 /* Stats */
@@ -424,7 +426,7 @@ html[data-still] .ovg, html[data-still] .field { transition: none; }
 html[data-still="text"] .frame, html[data-still="field"] .frame { background: transparent; }
 html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-still="field"] .frame img, html[data-still="field"] .ovg { display: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
-@media print { .bar, .tools, .panel, .scrim, .toast, .next .say { display: none !important; } html { background: #fff; color: #111; } }
+@media print { .bar, .tools, .panel, .scrim, .toast, .next .say, .next .also { display: none !important; } html { background: #fff; color: #111; } }
 </style>
 </head>
 <body>
@@ -858,7 +860,11 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
 
     var n = D.next;
     var next = el("aside", { class: "next" }, el("div", { class: "lab", text: "Next step" }), el("h2", { text: n.title }), el("p", { text: n.body }),
-      n.say ? el("div", { class: "say" }, el("span", null, el("em", { text: ">" }), n.say), copyBtn("Copy", function () { return n.say; }, "btn--sm", "Copied. Paste it into Claude.")) : null);
+      n.say ? el("div", { class: "say" }, el("span", null, el("em", { text: ">" }), n.say), copyBtn("Copy", function () { return n.say; }, "btn--sm", "Copied. Paste it into Claude.")) : null,
+      (n.also || []).map(function (a) {
+        return el("div", { class: "also" }, el("p", { text: a.label }),
+          el("div", { class: "say" }, el("span", null, el("em", { text: ">" }), a.say), copyBtn("Copy", function () { return a.say; }, "btn--sm", "Copied. Paste it into Claude.")));
+      }));
 
     var head = el("section", { class: "head" },
       el("div", null,

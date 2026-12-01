@@ -528,6 +528,13 @@ def next_step(shots: list[dict], generators: list[str], rounds: int, media: list
                 "body": "Drop them on this page, or point Shotkit at a folder. Nothing is "
                         "uploaded anywhere: the files stay on this computer.",
                 "say": "/shotkit a 30-second video from the photos and clips in ~/Desktop/shoot",
+                "also": [
+                    {"label": "No footage yet. Start from a brief.",
+                     "say": "/shotkit a 30-second explainer for our studio, 9:16"},
+                    {"label": "A trailer, a film or a scene. Claude asks its questions first, "
+                              "then plans it in scenes.",
+                     "say": "/shotkit plan a two-minute trailer from the script in script.md"},
+                ],
             }
         unseen = [m["id"] for m in media if not m.get("note")]
         return {
@@ -537,6 +544,10 @@ def next_step(shots: list[dict], generators: list[str], rounds: int, media: list
                     + ". Claude looks at each one, plans the shots around what is there, and "
                       "marks the gaps a generator can fill.",
             "say": "/shotkit plan a 30-second video from the media in output/, 9:16",
+            "also": [
+                {"label": "A longer piece from the same media, planned in scenes.",
+                 "say": "/shotkit plan a three-minute film from the media in output/, 16:9"},
+            ],
         }
     extra = [s for s in shots if s["status"] in ("missing", "optional")]
     shots = [s for s in shots if s["status"] not in ("missing", "optional")]
@@ -1407,6 +1418,7 @@ def selftest() -> int:
         ("the board with optional shots still parses", script_parses(opt_html) is not False),
         ("your own media sent back asks for another take, not new prompts", own_revise["next"]["title"] == "Choose another take"),
         ("an empty folder still serves a live board", live_empty["next"]["title"] == "Add your photos and clips"),
+        ("and its start page offers a long piece too", any("trailer" in a["say"] for a in live_empty["next"].get("also", []))),
         ("a shot with no frame gets a sketch, drawn from its plan",
          all(s["sketch"] and s["sketch"]["label"] == "Sketch" and s["sketch"]["framing"] == s["framing"] for s in bare_data["shots"])),
         ("a shot with a frame gets no sketch", all(s["sketch"] is None for s in data["shots"]) and opt_by["shot_01"]["sketch"] is None),
