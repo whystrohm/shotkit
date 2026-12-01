@@ -115,6 +115,10 @@ def plan_size(aspect: str | None) -> str:
 # The page a still is photographed from
 # --------------------------------------------------------------------------
 
+# The longest ffmpeg may spend on one shot of the rough cut.
+FFMPEG_SHOT_SECONDS = 600
+
+
 class Page:
     """The board of a run, written once to a scratch folder, and a browser to shoot it."""
 
@@ -1446,7 +1450,11 @@ def make_cut(page: Page, dest: Path, scratch: Path, music: Path | None) -> dict:
         seg = work / f"{shot['id']}.mp4"
         cmd += ["-filter_complex", ";".join(graph), "-map", f"[{last}]", "-an", "-r", str(FPS), "-c:v", "libx264",
                 "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-t", f"{length:.3f}", str(seg)]
-        done = subprocess.run(cmd, capture_output=True, text=True)
+        try:
+            done = subprocess.run(cmd, capture_output=True, text=True, timeout=FFMPEG_SHOT_SECONDS)
+        except subprocess.TimeoutExpired:
+            # A file that is not the picture or clip its name says can keep ffmpeg reading for good.
+            raise Stop(f"ffmpeg did not finish {shot['id']} in {FFMPEG_SHOT_SECONDS // 60} minutes. Check that its frame or clip opens.") from None
         if done.returncode != 0 or not seg.is_file():
             raise Stop(f"ffmpeg could not make {shot['id']}: " + (done.stderr.strip().splitlines() or ["no message"])[-1])
         segments.append((seg, length))
@@ -1748,6 +1756,20 @@ def selftest() -> int:
         folder = Path(report["edit"]["archive"]).parent / "edit"
         listing = (folder / "shot-list.csv").read_text().splitlines()
         edl = (folder / "cut.edl").read_text()
+        linked = Path(tmp) / "linked"
+        shutil.copytree(run, linked, ignore=shutil.ignore_patterns("export"))
+        (Path(tmp) / "outside.png").write_bytes(b"\x89PNG\r\n\x1a\nOUTSIDE-PICTURE-BYTES")
+        deck_ok = True
+        try:
+            for frame in (linked / "frames").rglob("shot_01.*"):
+                frame.unlink()
+                frame.symlink_to(Path(tmp) / "outside.png")
+            linked_deck = export(linked, ["deck"], browser=None)["deck"]["file"]
+            with zipfile.ZipFile(linked_deck) as z:
+                deck_ok = not any(b"OUTSIDE-PICTURE-BYTES" in z.read(name) for name in z.namelist())
+        except OSError:
+            pass  # no links on this system
+        checks.append(("a frame that is a link out of the run folder never reaches the deck", deck_ok))
         import csv as _csv
         import json as _json
         formula = Path(tmp) / "formula"

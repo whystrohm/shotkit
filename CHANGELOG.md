@@ -4,73 +4,88 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 
 ## [Unreleased]
 
-### Changed
+## [3.9.2] - 2026-12-01
 
-- **How the repository is kept.** `main` takes changes only through a pull request with
-  the checks passing. Dependabot alerts, private vulnerability reports and GitHub code
-  scanning are on, and Dependabot proposes updates to the pinned actions. SECURITY.md
-  says how to report a problem in private and how the repository is kept. A CODEOWNERS
-  file names the maintainer, and the bug form lists every part of Shotkit.
+A security and safety pass over the tools, after an audit of 3.9.0 and two independent
+reviews of the fixes. 3.9.1 was on `main` for a few hours and was never released. This
+entry covers both. No format changes: a 3.9.0 run passes every check unchanged.
 
-## [3.9.1] - 2026-12-01
+Three things behave differently:
 
-A security and safety pass over the tools. No format changes: a 3.9.0 run passes every
-check unchanged. One thing behaves differently. `sk generate --yes` stops when a plan
-holds more than 20 requests, until you raise `--max-jobs`.
+- `sk generate --yes` stops when a plan holds more than 20 requests, until you raise
+  `--max-jobs`.
+- A request that was sent and never saved is picked up on the next run. To send that
+  shot again instead, add `--resend`.
+- A frame, clip or round folder that is a link to somewhere outside the run folder is
+  no longer used. To keep a run on another disk, link the whole run folder.
 
 ### Security
 
-- **The live board answers only at its own address.** `sk board --serve` now refuses any
-  request whose Host is not `127.0.0.1` or `localhost` on its own port, to read or to
-  write. Before, a web page that pointed its own name at `127.0.0.1` could read the run
-  folder and post frames, media and exports while the board was running. A tunnel or a
-  forward under another host name or port is refused too.
-- **A plan cannot pull a file from outside the run folder into a page.** A
-  `brand_lock_ref` or a frame path under `assets.generated` that leaves the folder is
-  treated as missing, and `sk validate` reports the brand lock. A shot whose id is not a
-  real shot id is skipped by the preview. Before, a run folder from someone else could
-  put a local file's contents into a board or a preview that then got shared.
-- **A link out of the run folder is never embedded or uploaded.** A frame that is a link
-  to a file elsewhere still shows on your own board, but it is not embedded by
-  `--inline-images` and it is not sent to fal to start a clip.
-- **Only photos and clips are copied from `media.json`.** A media list from someone else
-  can no longer have another kind of file copied into the run.
+- **The live board answers only at its own address.** `sk board --serve` refuses any
+  request whose Host is not `127.0.0.1` or `localhost` on its own port, whatever kind of
+  request it is. Before, a web page that pointed its own name at `127.0.0.1` could read
+  the run folder and post frames, media and exports while the board was running. A
+  tunnel or a forward under another host name or port is refused too.
+- **One rule for which files belong to a run.** A picture, clip, prompt file, lock
+  picture or brand lock is used only when it is a real file inside the run folder, with
+  no hidden part in its path, and not reached through a link that leaves the folder.
+  Anything else is treated as missing: it is not shown, embedded, exported, copied or
+  uploaded. Before, a run folder from someone else could get a local file, or a hidden
+  one such as `.env`, into a board, a preview or a deck that then got shared.
+- **A plan names files by plain relative path only.** A brand lock, a lock picture, a
+  listed frame or a thumb given as an address (such as `javascript:` or `http:`, however
+  it is spelled), an absolute path or a path that leaves the folder is treated as
+  missing. `sk validate` reports such a brand lock.
+- **Only real photos and clips are copied from `media.json`.** A file is copied into the
+  run only when its name, with links followed, and its first bytes both say it is a
+  photo or a clip.
+- **Nothing is written outside the run folder.** `sk generate`, a frame dropped on the
+  live board and `sk media place` skip a round folder that is a link out of the folder,
+  and say so, before anything is paid for or copied.
 - **A page in the run folder is served sandboxed** by the live board, so it cannot call
-  the board's write endpoints. Static files carry `X-Content-Type-Options: nosniff`.
-- **Ids are checked before they become file names.** `sk design` keeps only real shot
-  ids, and the board keeps only real overlay ids. An id with a trailing line break no
-  longer passes.
-- **The preview takes no address and no made-up colour from a plan.** A brand lock
-  reference that is an address, such as `javascript:` however it is spelled, is not
-  linked. An overlay colour that is not a hex value is not written into the page.
-- **The fal key stays with fal's queue.** A status or result address in a reply is used
-  with the key only when it is on the queue's host, and a request that carries the key
-  does not follow a redirect. A result is fetched over https, follows a redirect only to
-  https, and is not saved when it is over 1 GB.
+  the board's write endpoints. Replies carry `X-Content-Type-Options: nosniff`.
+- **Ids are checked before they become file names.** The preview and `sk design` keep
+  only real shot ids, and the board keeps only real overlay ids. An id with a trailing
+  line break no longer passes.
+- **An overlay colour that is not a hex value** is not written into the preview.
+- **The fal key stays with fal's queue.** An address in a reply or in the log is used
+  with the key only when it is on the queue's host, for that request id, under that
+  model. A request that carries the key follows no redirect. A result is fetched over
+  https, follows a redirect only to https, and is not saved when it is over 1 GB.
+  `sk generate` says where the key came from before it sends anything.
 - **A cell in `shot-list.csv` that starts with `=`, `+`, `-` or `@`** is written as text,
   so a spreadsheet does not run it as a formula.
-- **A font cache this tool did not write is ignored** by `sk design`: one that holds
-  markup, an import or an address that is not embedded font data.
+- **A font cache this tool did not write is ignored** by `sk design`. The cache may hold
+  only its comment line and `@font-face` blocks with embedded font data.
 
 ### Fixed
 
-- **`sk generate` picks up a request it already sent.** A status check that fails to
-  connect, or that fal answers as busy, is tried again. If the run is cut off after a
-  request went out, the next run of the same command asks fal for that request and saves
-  it. This covers a lost connection, a result that would not download and a refused key.
-  The shot is sent again only when fal says the request failed or no longer knows it, or
-  after three runs could not bring it back. A timeout or an unreadable reply on one shot
-  no longer stops the run while the other shots are still being billed. Not covered: a
-  submit whose own reply is lost has no id to ask for.
+- **`sk generate` does not send a shot twice on its own.** A status check that fails to
+  connect, or that fal answers as busy, is tried again. A request that was sent and
+  never saved stays open, and the next run of the same command asks fal for it by its id
+  and saves it. The shot is sent again only when fal says the request failed, finished
+  with an error or is unknown, or when you add `--resend`. A second run on a folder that
+  is already generating is refused. Not covered: a submit whose own reply is lost has no
+  id to ask for.
+- **The log is opened before anything is sent.** If `generations.jsonl` cannot be
+  written, nothing goes to fal. A line cut short by an earlier run no longer swallows
+  the next one, and the `saved` line carries the request id.
+- **A shot id that is in the plan twice** is sent once.
+- **A result is written beside the frame and moved into place,** so a cut-off run does
+  not leave half a picture where the board looks.
 - **`--no-web-fonts` now holds on the live board,** on the preview it serves and on the
   stills it exports. Before, `--serve` ignored it.
 - **A malformed request to the live board gets a plain refusal.** A bad path or a bad
-  Content-Length used to end in a traceback, and one case left a thread waiting. A
-  broken file in the run folder is named in the terminal.
-- **A plan that is not complete stops the preview with one line,** not a traceback.
-- **Reinstalling keeps `shotkit-tools/.env`.** The installer used to delete it with the
-  old tools. Uninstalling says when a key file goes with them.
-- **The secrets check reads long lines.** Key shapes are now looked for in a line of any
+  Content-Length used to end in a traceback, and one case left a thread waiting. A file
+  in the run folder that stops the board being built is named in the terminal.
+- **A plan that is not complete, or a file that cannot be read as text,** stops the
+  preview with one line, not a traceback.
+- **`sk export cut` gives up on a shot after ten minutes.** A file that was not the
+  picture or clip its name said could keep ffmpeg running for good.
+- **Reinstalling keeps `shotkit-tools/.env`** and leaves it readable by its owner only.
+  The installer used to delete it with the old tools. Uninstalling says when a key file
+  goes with them.
+- **The secrets check reads long lines.** Key shapes are looked for in a line of any
   length, such as a minified file, and every match on a line is checked.
 
 ### Added
@@ -78,15 +93,21 @@ holds more than 20 requests, until you raise `--max-jobs`.
 - **`sk generate --max-jobs N`.** With `--yes`, a run that would send more requests than
   the limit, 20 by default, sends nothing and says how many it would have sent. Without
   `--yes` the plan is shown as before, with the limit named.
+- **`sk generate --resend`.** Gives up on a request an earlier run sent and never saved,
+  writes that to the log, and sends the shot again. fal may bill both.
 - **`sk export --no-web-fonts` and `sk design --no-web-fonts`.**
 
 ### Changed
 
-- **Pinned what CI and setup install.** The workflow's actions are pinned to a commit,
-  and `pyyaml` and `jsonschema` are held to their current major versions in CI and in
-  `sk setup`.
-- **SECURITY.md** says what the live board refuses, what happens to a run folder from
-  someone else, and that Canvas ships separately from this repository.
+- **How the repository is kept.** `main` takes changes only through a pull request with
+  the checks passing. Dependabot alerts, private vulnerability reports and GitHub code
+  scanning are on, and Dependabot proposes updates to the pinned actions. The workflow's
+  actions are pinned to a commit, and `pyyaml` and `jsonschema` are held to their current
+  major versions in CI and in `sk setup`. A CODEOWNERS file names the maintainer, and
+  the bug form lists every part of Shotkit.
+- **SECURITY.md** says how to report a problem in private, what the live board refuses,
+  which files the tools treat as a run's own, and that Canvas ships separately from this
+  repository.
 
 ## [3.9.0] - 2026-12-01
 

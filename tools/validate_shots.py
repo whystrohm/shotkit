@@ -632,8 +632,8 @@ def check_brand_ref(base: Path, brand_ref: str) -> list[str]:
     address, or a path that leaves the folder, as missing, so the plan check says it first.
     """
     if folder_ref(base, brand_ref)[1] is None:
-        return [f"brand: brand_lock_ref '{brand_ref}' must be a file inside {base}, "
-                f"not an address or a path that leaves it"]
+        return [f"brand: brand_lock_ref '{brand_ref}' must be a plain path to a file inside {base}: "
+                f"not an address, not a hidden file, not an absolute path and not one that leaves the folder"]
     return []
 
 
@@ -643,6 +643,8 @@ def selftest() -> int:
     cases = [
         ("a brand lock path that leaves the run folder", lambda: check_brand_ref(Path("output"), "../../.ssh/config")),
         ("a brand lock that is an address", lambda: check_brand_ref(Path("output"), "javascript:alert(1)")),
+        ("a brand lock that is a hidden file", lambda: check_brand_ref(Path("output"), ".env")),
+        ("a brand lock given as an absolute path", lambda: check_brand_ref(Path("output").resolve(), str(Path("output").resolve() / "brand-lock.md"))),
         (
             "end not after start",
             lambda: check_timing(

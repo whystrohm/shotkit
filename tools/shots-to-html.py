@@ -42,6 +42,8 @@ import sys
 from pathlib import Path
 
 from _shotkit import (
+    is_picture,
+    own_file,
     SHOT_ID_RE,
     folder_ref,
     inside,
@@ -244,8 +246,14 @@ def frame_for_shot(out_dir: Path, shot: dict) -> tuple[Path | None, str | None]:
     generated = (shot.get("assets") or {}).get("generated") or []
     # A path the plan names is used only when it stays in the run folder. With
     # --inline-images the file is embedded in the page, and the page gets shared.
-    generated = [g for g in generated if isinstance(g, dict) and isinstance(g.get("path"), str)
-                 and g["path"] and inside(out_dir, out_dir / g["path"])]
+    def usable(entry) -> bool:
+        # A plain path to a picture of this run: not an address, not hidden, not outside.
+        if not isinstance(entry, dict):
+            return False
+        path = folder_ref(out_dir, entry.get("path"))[1]
+        return path is not None and is_picture(path) and (own_file(out_dir, path) or not path.exists())
+
+    generated = [g for g in generated if usable(g)]
     accepted = [g for g in generated if g.get("accepted") is True]
     pool = accepted or generated
     if pool:
@@ -377,6 +385,9 @@ def build_context(out_dir: Path, args) -> tuple[dict, list[str]]:
     except (KeyError, TypeError, AttributeError, IndexError) as problem:
         raise SystemExit(f"ERROR: shots.json is not a complete plan ({type(problem).__name__}: {problem}). "
                          f"Run sk validate on this folder to see what it needs.")
+    except (OSError, ValueError) as problem:
+        # A file the plan names that cannot be read as text: a folder, or not UTF-8.
+        raise SystemExit(f"ERROR: a file in this folder could not be read ({type(problem).__name__}: {problem}).")
 
 
 def _build_context(out_dir: Path, args) -> tuple[dict, list[str]]:
@@ -434,7 +445,7 @@ def _build_context(out_dir: Path, args) -> tuple[dict, list[str]]:
 
         image_path = None
         if frame_path is not None:
-            if args.inline_images and inside(out_dir, frame_path):
+            if args.inline_images and own_file(out_dir, frame_path) and is_picture(frame_path):
                 # Only a file in the run folder is embedded. A link out of it is shown by path.
                 image_path = encode_image_b64(frame_path)
             else:
@@ -643,6 +654,29 @@ def selftest() -> int:
             and all(shot["id"] != "../../../private" for shot in stray_ctx["shots"])
             and any("unusable id" in w for w in stray_warn)
         )
+        dotted = Path(tmp) / "dotted"
+        shutil.copytree(worked, dotted)
+        (dotted / ".env").write_text("FAL_KEY=SECRET-IN-ENV\n")
+        (dotted / "http:" / "evil.test").mkdir(parents=True)
+        (dotted / "http:" / "evil.test" / "x.png").write_bytes(b"\x89PNGx")
+        dotted_doc = json.loads((dotted / "shots.json").read_text())
+        dotted_doc["brand_lock_ref"] = ".env"
+        dotted_doc["shots"][0].setdefault("assets", {})["generated"] = [
+            {"path": "http://evil.test/x.png", "accepted": True, "round": 9}, {"path": ".env", "accepted": True, "round": 8}]
+        (dotted / "shots.json").write_text(json.dumps(dotted_doc))
+        dotted_html = render(read_template("preview.html.tpl"), build_context(dotted, Inline())[0])
+        dotted_plain = render(read_template("preview.html.tpl"), build_context(dotted, Args())[0])
+        dotted_ok = "SECRET-IN-ENV" not in dotted_html and "evil.test" not in dotted_html and "evil.test" not in dotted_plain \
+            and _b64.b64encode(b"FAL_KEY=SECRET-IN-ENV\n").decode() not in dotted_html
+        (dotted / "brand-lock.snapshot.md").write_bytes(b"\xff\xfe not text")
+        dotted_doc["brand_lock_ref"] = "brand-lock.snapshot.md"
+        (dotted / "shots.json").write_text(json.dumps(dotted_doc))
+        try:
+            build_context(dotted, Args())
+            unreadable_ok = False
+        except SystemExit as stop:
+            unreadable_ok = "could not be read" in str(stop)
+
         partial = Path(tmp) / "partial"
         partial.mkdir()
         (partial / "shots.json").write_text(json.dumps({"shots": []}))
@@ -749,6 +783,8 @@ def selftest() -> int:
         ),
         ("a plan's address, outside path and made-up colour never reach the page", stray_ok),
         ("a plan with parts missing stops with one line, not a traceback", partial_ok),
+        ("a hidden file is never the brand lock or a frame, and a frame path is never an address", dotted_ok),
+        ("a file that cannot be read as text stops the preview with one line", unreadable_ok),
         ("states the run date, not the render date, in the header", "2026-07-30T14:23:00Z" in html_a),
         ("labels the render separately", "rendered 2026-07-30T00:00:00Z" in html_a),
         ("shows a verdict badge", "sb-verdict-accept" in html_a),

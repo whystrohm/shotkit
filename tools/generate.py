@@ -74,8 +74,6 @@ MAX_JOBS = 20
 MAX_DOWNLOAD_BYTES = 1 << 30
 # How many status checks in a row may fail to connect before a request is given up on.
 POLL_RETRIES = 6
-# How many runs in a row may fail to bring an open request back before it is let go.
-PICKUP_TRIES = 3
 # Seconds before the second status check, and between tries at a download.
 POLL_PAUSE = 1.0
 DOWNLOAD_PAUSE = 1.5
@@ -136,8 +134,14 @@ FETCH = urllib.request.build_opener(_HttpsRedirect)
 
 def find_key(project: Path | None) -> str | None:
     """FAL_KEY from the environment, then from a .env in the project or tools folder."""
+    return find_key_and_source(project)[0]
+
+
+def find_key_and_source(project: Path | None) -> tuple[str | None, str | None]:
+    """(the key, where it came from). The source is named before anything is sent, so a
+    key that came with someone else's run folder is seen for what it is."""
     if os.environ.get("FAL_KEY"):
-        return os.environ["FAL_KEY"].strip()
+        return (os.environ["FAL_KEY"].strip(), "the FAL_KEY environment variable")
     places = [Path.cwd() / ".env", TOOLS / ".env"]
     if project is not None:
         places[:0] = [project / ".env", project.parent / ".env"]
@@ -147,8 +151,8 @@ def find_key(project: Path | None) -> str | None:
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             found = re.match(r"\s*(?:export\s+)?FAL_KEY\s*=\s*['\"]?([^'\"\s#]+)", line)
             if found:
-                return found.group(1)
-    return None
+                return (found.group(1), str(path))
+    return (None, None)
 
 
 def http(url: str, key: str | None = None, body: dict | None = None, timeout: int = 60):
@@ -167,13 +171,16 @@ def http(url: str, key: str | None = None, body: dict | None = None, timeout: in
         detail = err.read().decode("utf-8", "replace")[:400]
         where = url.split("?")[0]
         if err.code in (401, 403):
-            raise Stop("fal refused the key. Check FAL_KEY, and that the account has credit.") from None
-        if err.code == 404:
-            raise Ended(f"fal answered 404 for {where}: {detail}") from None
-        if err.code in (408, 425, 429) or err.code >= 500 or 300 <= err.code < 400:
+            problem: Stop = Stop("fal refused the key. Check FAL_KEY, and that the account has credit.")
+        elif err.code == 404:
+            problem = Ended(f"fal answered 404 for {where}: {detail}")
+        elif err.code in (408, 425, 429) or err.code >= 500 or 300 <= err.code < 400:
             # Busy, timed out, or sent elsewhere. None of these says the request is over.
-            raise Unreachable(f"fal answered {err.code} for {where}: {detail}") from None
-        raise Stop(f"fal answered {err.code} for {where}: {detail}") from None
+            problem = Unreachable(f"fal answered {err.code} for {where}: {detail}")
+        else:
+            problem = Stop(f"fal answered {err.code} for {where}: {detail}")
+        problem.code = err.code
+        raise problem from None
     except urllib.error.URLError as err:
         raise Unreachable(f"could not reach {urllib.parse.urlparse(url).netloc}: {err.reason}") from None
     except OSError as err:  # a read that timed out or a dropped connection
@@ -273,7 +280,9 @@ def result_url(result: dict) -> tuple[str, str]:
             value = value[0]
         if isinstance(value, dict) and value.get("url"):
             return (value["url"], "video" if key.startswith("video") else "image")
-    raise Ended("fal returned no image or video: " + json.dumps(result)[:300])
+    # Delivered, and paid for, but not in a shape this tool can save. It is not sent again
+    # on its own: the request stays open until --resend gives it up.
+    raise Stop("fal returned no image or video this tool can save: " + json.dumps(result)[:300])
 
 
 def same_host(url, base: str) -> bool:
@@ -286,17 +295,48 @@ def same_host(url, base: str) -> bool:
 
 def queue_urls(endpoint: str, request_id: str, queued: dict) -> tuple[str, str]:
     """
-    Where to ask about a request and where to fetch it. The key goes with both, so a
-    URL from the reply is used only when it is on the queue's own host.
+    Where to ask about a request and where to fetch it. The key goes with both, so an
+    address from a reply or from the log is used only when it is on the queue's own
+    host, for this request id, under this model. Anything else is rebuilt from the id.
     """
     safe_id = urllib.parse.quote(str(request_id), safe="")
+    base_path = urllib.parse.urlparse(QUEUE).path.rstrip("/")
+
+    def ours(url, tail: str) -> bool:
+        # On the queue's host, for this request id, under this model or the app it belongs to.
+        if not same_host(url, QUEUE):
+            return False
+        path = urllib.parse.urlparse(url).path
+        if not path.startswith(base_path + "/") or not path.endswith(f"/requests/{safe_id}{tail}"):
+            return False
+        app = path[len(base_path) + 1: -len(f"/requests/{safe_id}{tail}")]
+        return bool(app) and (endpoint == app or endpoint.startswith(app + "/"))
+
     status = queued.get("status_url")
     response = queued.get("response_url")
-    if not same_host(status, QUEUE):
+    if not ours(status, "/status"):
         status = f"{QUEUE}/{endpoint}/requests/{safe_id}/status"
-    if not same_host(response, QUEUE):
+    if not ours(response, ""):
         response = f"{QUEUE}/{endpoint}/requests/{safe_id}"
     return status, response
+
+
+PICK_UP = ("Run the same command again to pick it up. To give up on it and send the shot "
+           "again, which fal may bill a second time, add --resend.")
+
+
+def fetch_result(request_id: str, response_url: str, key: str) -> dict:
+    """The finished request's result. fal reports a generation that failed as a finished
+    request whose result is an error, so a refusal here means it is over, not open."""
+    try:
+        return http(response_url, key)
+    except (Unreachable, Ended):
+        raise
+    except Stop as err:
+        code = getattr(err, "code", None)
+        if code is not None and 400 <= code < 500 and code not in (401, 403):
+            raise Ended(f"fal request {request_id} finished with an error: {err}") from None
+        raise
 
 
 def wait_for(request_id: str, status_url: str, response_url: str, key: str, wait: int = 900) -> dict:
@@ -309,20 +349,18 @@ def wait_for(request_id: str, status_url: str, response_url: str, key: str, wait
             status = http(status_url, key)
             state = str(status.get("status") or "").upper()
             if state == "COMPLETED":
-                return http(response_url, key)
+                return fetch_result(request_id, response_url, key)
             missed = 0
         except Unreachable as err:
             # One missed check is not a failed request. fal goes on working and billing.
             missed += 1
             if missed > POLL_RETRIES:
-                raise Unreachable(f"{err}. Request {request_id} may still finish; run the same "
-                                  f"command again to pick it up, it will not be sent twice.") from None
+                raise Unreachable(f"{err}. Request {request_id} may still finish. {PICK_UP}") from None
             state = ""
         if state in ("FAILED", "ERROR", "CANCELLED"):
             raise Ended(f"fal request {request_id} ended {state}: {json.dumps(status)[:300]}")
         if time.time() - started > wait:
-            raise Unreachable(f"fal request {request_id} is still running after {wait}s. Run the same "
-                              f"command again to pick it up, it will not be sent twice.")
+            raise Unreachable(f"fal request {request_id} is still running after {wait}s. {PICK_UP}")
         time.sleep(delay)
         delay = min(delay * 1.4, 6.0)
 
@@ -351,7 +389,7 @@ def download(url: str, dest_stem: Path, kind: str) -> Path:
                 mime = (response.headers.get("Content-Type") or "").split(";")[0].strip()
                 data = response.read(MAX_DOWNLOAD_BYTES + 1)
             if len(data) > MAX_DOWNLOAD_BYTES:
-                raise Ended(f"the result is over {MAX_DOWNLOAD_BYTES >> 20} MB, so it was not saved")
+                raise Stop(f"the result is over {MAX_DOWNLOAD_BYTES >> 20} MB, so it was not saved")
             ext = MIME_EXT.get(mime) or Path(urllib.parse.urlparse(url).path).suffix.lstrip(".").lower()
             if ext == "jpeg":
                 ext = "jpg"
@@ -359,7 +397,11 @@ def download(url: str, dest_stem: Path, kind: str) -> Path:
                 ext = "mp4" if kind == "video" else "png"
             dest = dest_stem.with_suffix("." + ext)
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(data)
+            # Written beside the frame and moved into place, so a cut-off run never leaves
+            # half a picture where the board looks. A link at the frame's place is replaced.
+            part = dest.with_name(dest.name + ".part")
+            part.write_bytes(data)
+            os.replace(part, dest)
             return dest
         except Stop:
             raise
@@ -380,7 +422,7 @@ def read_prompts(out_dir: Path, generator: str) -> dict[str, dict]:
     for round_no, directory in round_dirs(out_dir, "prompts"):
         for name in (f"{generator}.txt", f"revised-{generator}.txt"):
             path = directory / name
-            if not path.is_file():
+            if not path.is_file() or not inside(out_dir, path):
                 continue
             current = None
             for raw in path.read_text(encoding="utf-8").splitlines():
@@ -478,18 +520,33 @@ def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | N
     audio = (shots_doc.get("project") or {}).get("audio")
     sound = sound or (isinstance(audio, dict) and audio.get("clips_have_sound") is True)
     jobs, skipped = [], []
+    planned: set[str] = set()
     for shot in shots_doc.get("shots") or []:
-        shot_id = shot.get("id")
+        shot_id = shot.get("id") if isinstance(shot, dict) else None
         if not isinstance(shot_id, str) or not SHOT_ID_RE.match(shot_id):
             continue
         if only and shot_id not in only:
             continue
+        if shot_id in planned:
+            # The same id twice in the plan is one shot, and is sent once.
+            continue
+        planned.add(shot_id)
         entry = prompts.get(shot_id)
         if entry is None:
             skipped.append((shot_id, f"no {generator} prompt"))
             continue
         round_no = entry["round"]
         have = existing(out_dir, kind, round_no, shot_id)
+        # A result is written into this run folder and nowhere else. A round folder, or a
+        # file at the frame's place, that is a link out of it would send the result
+        # there, so the shot is skipped before anything is paid for.
+        round_dir = out_dir / kind / f"round-{round_no}"
+        if (round_dir.exists() and not inside(out_dir, round_dir / "x")) or (not round_dir.exists() and not inside(out_dir, out_dir / kind / "x")):
+            skipped.append((shot_id, f"{kind}/round-{round_no} is a link out of this folder. Keep it in the run folder"))
+            continue
+        if have and not inside(out_dir, have):
+            skipped.append((shot_id, f"{have.relative_to(out_dir)} is a link out of this folder, and is left as it is"))
+            continue
         reviewed = (out_dir / "critiques" / f"round-{round_no}" / f"{shot_id}.critique.json").exists()
         if have and not video and reviewed:
             skipped.append((shot_id, f"round {round_no} frame is reviewed and stays as it is"))
@@ -541,14 +598,14 @@ def describe(job: dict) -> str:
 
 def pending_requests(log_path: Path) -> dict[tuple, dict]:
     """
-    Requests that were sent and never saved, by (shot, round, model, prompt hash).
+    Requests that were sent and never saved, by (shot, round, model, input hash).
 
-    A request is pending when its last line in generations.jsonl is `submitted`, or a
-    `failed` line that says the request may still finish. Sending it again would be
-    billed a second time, so the next run asks fal for it by its id.
+    A request is open from its `submitted` line until a `saved` line, a `failed` line
+    that says fal ended it, or an `abandoned` line written by --resend. Sending an open
+    request again would be billed a second time, so the next run asks fal for it by id.
+    Nothing but fal's own word or --resend closes one.
     """
     pending: dict[tuple, dict] = {}
-    tries: dict[tuple, int] = {}
     if not log_path.is_file():
         return pending
     for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -562,26 +619,41 @@ def pending_requests(log_path: Path) -> dict[tuple, dict]:
         event = entry.get("event")
         if event == "submitted" and entry.get("request_id") and entry.get("input_sha256"):
             pending[slot] = entry
-            tries[slot] = 0
-        elif event == "failed" and entry.get("resumable") and slot in pending:
-            # Still open. After PICKUP_TRIES runs that could not bring it back, it is let
-            # go, so a shot can never be stuck behind a request that will not return.
-            tries[slot] += 1
-            if tries[slot] >= PICKUP_TRIES:
-                pending.pop(slot, None)
-        elif event in ("saved", "failed"):
+        elif event == "failed" and entry.get("resumable"):
+            continue
+        elif event in ("saved", "failed", "abandoned"):
             pending.pop(slot, None)
     return pending
 
 
-def execute(out_dir: Path, the_plan: dict, key: str, workers: int) -> int:
+def execute(out_dir: Path, the_plan: dict, key: str, workers: int, resend: bool = False) -> int:
     log_path = out_dir / "generations.jsonl"
     lock = threading.Lock()
+    # The log is opened before anything is sent. A request whose id cannot be written
+    # down is a request that cannot be picked up, so no log means no run.
+    try:
+        ends_clean = not log_path.is_file() or log_path.stat().st_size == 0 or log_path.read_bytes()[-1:] == b"\n"
+        handle = log_path.open("a", encoding="utf-8")
+    except OSError as err:
+        raise Stop(f"cannot write {log_path.name} in this folder ({err.strerror or err}). Nothing was sent.") from None
+    try:
+        import fcntl
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            handle.close()
+            raise Stop("another sk generate is running on this folder. Nothing was sent. "
+                       "Wait for it to finish, then run this again.") from None
+    except ImportError:
+        pass  # no file locks on this system
+    if not ends_clean:
+        handle.write("\n")  # a line cut short by an earlier run must not swallow the next one
     pending = pending_requests(log_path)
 
     def log(entry: dict) -> None:
-        with lock, log_path.open("a", encoding="utf-8") as handle:
+        with lock:
             handle.write(json.dumps(entry) + "\n")
+            handle.flush()
 
     def one(job: dict) -> tuple[str, str | None]:
         base = {
@@ -602,6 +674,10 @@ def execute(out_dir: Path, the_plan: dict, key: str, workers: int) -> int:
         try:
             result = None
             earlier = pending.get((base["shot"], base["round"], base["model"], base["input_sha256"]))
+            if earlier and resend:
+                # The user gave this request up. It is written down, then the shot is sent again.
+                log({**base, "at": iso_instant(), "event": "abandoned", "request_id": earlier["request_id"]})
+                earlier = None
             if earlier:
                 # Sent by an earlier run and never saved. Ask for that one first.
                 request["id"] = earlier["request_id"]
@@ -620,8 +696,8 @@ def execute(out_dir: Path, the_plan: dict, key: str, workers: int) -> int:
                 result = run_request(the_plan["endpoint"], key, job["input"], submitted)
             url, kind = result_url(result)
             path = download(url, job["dest"], kind)
-            log({**base, "at": iso_instant(), "event": "saved", "path": str(path.relative_to(out_dir)),
-                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+            log({**base, "at": iso_instant(), "event": "saved", "request_id": request["id"],
+                 "path": str(path.relative_to(out_dir)), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
             with lock:
                 print(f"  saved {path.relative_to(out_dir)}")
             return (job["shot"], None)
@@ -633,8 +709,9 @@ def execute(out_dir: Path, the_plan: dict, key: str, workers: int) -> int:
                 # connection, a busy reply or a refused key says nothing about the request.
                 entry["resumable"] = not isinstance(err, Ended)
             log(entry)
+            hint = "" if not entry.get("resumable") or PICK_UP in str(err) else f" Request {request['id']} is still open. {PICK_UP}"
             with lock:
-                print(f"  FAIL  {job['shot']}: {err}")
+                print(f"  FAIL  {job['shot']}: {err}{hint}")
             return (job["shot"], str(err))
         except Exception as err:  # one shot's surprise must not stop the others mid-flight
             log({**base, "at": iso_instant(), "event": "failed", "error": f"{type(err).__name__}: {err}",
@@ -643,8 +720,11 @@ def execute(out_dir: Path, the_plan: dict, key: str, workers: int) -> int:
                 print(f"  FAIL  {job['shot']}: {type(err).__name__}: {err}")
             return (job["shot"], str(err))
 
-    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        results = list(pool.map(one, the_plan["jobs"]))
+    try:
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+            results = list(pool.map(one, the_plan["jobs"]))
+    finally:
+        handle.close()
     failed = [shot for shot, err in results if err]
     made = len(results) - len(failed)
     what = "clip" if the_plan["video"] else "frame"
@@ -736,6 +816,10 @@ def selftest() -> int:
                     return
                 polls["n"] += 1
                 self.reply({"status": "COMPLETED" if polls["n"] > 1 else "IN_PROGRESS"})
+            elif "/requests/" in self.path and "req-unprocessable" in self.path:
+                self.reply({"detail": "the prompt was refused"}, status=422)
+            elif "/requests/" in self.path and "req-oddshape" in self.path:
+                self.reply({"audio": {"url": base + "/file.wav"}})
             elif "/requests/" in self.path:
                 if "video" in self.path:
                     self.reply({"video": {"url": base + "/file.mp4"}})
@@ -887,6 +971,15 @@ def selftest() -> int:
                 with contextlib.redirect_stdout(io.StringIO()):
                     return execute(the_folder, the_plan, the_key, workers=1)
 
+            def events_loose(folder: Path) -> list[dict]:
+                found = []
+                for line in (folder / "generations.jsonl").read_text().splitlines():
+                    try:
+                        found.append(json.loads(line))
+                    except ValueError:
+                        pass
+                return found
+
             def events(folder: Path) -> list[dict]:
                 return [json.loads(line) for line in (folder / "generations.jsonl").read_text().splitlines()]
 
@@ -947,19 +1040,91 @@ def selftest() -> int:
                            execute(other, other_plan, "test-key", workers=1) == 0 and len(seen) == posts + 1
                            and not any(e["event"] == "resumed" for e in events(other))))
 
+            # an open request is never let go on its own, however many runs fail to bring it back
             stuck, stuck_plan = clean_run("stuck")
-            open_request(stuck, stuck_plan, "req-stuck", failures=PICKUP_TRIES)
-            checks.append(("a request that three runs could not bring back is let go, so the shot is not stuck",
-                           pending_requests(stuck / "generations.jsonl") == {}))
-            open_request(stuck, stuck_plan, "req-stuck", failures=PICKUP_TRIES - 1)
-            checks.append(("and one short of that it is still open", len(pending_requests(stuck / "generations.jsonl")) == 1))
+            open_request(stuck, stuck_plan, "req-stuck", failures=9)
+            checks.append(("a request stays open however many runs fail to bring it back",
+                           len(pending_requests(stuck / "generations.jsonl")) == 1))
+            posts = len(seen)
+            resent = execute(stuck, stuck_plan, "test-key", workers=1, resend=True)
+            checks.append(("--resend gives the open request up, says so in the log, and sends the shot once",
+                           resent == 0 and len(seen) == posts + 1
+                           and any(e["event"] == "abandoned" and e["request_id"] == "req-stuck" for e in events(stuck))
+                           and pending_requests(stuck / "generations.jsonl") == {}))
+
+            # fal reports a failed generation as a finished request whose result is an error
+            errored, errored_plan = clean_run("errored")
+            open_request(errored, errored_plan, "req-unprocessable")
+            posts = len(seen)
+            checks.append(("a finished request whose result is an error is over, and the shot is sent again once",
+                           execute(errored, errored_plan, "test-key", workers=1) == 0 and len(seen) == posts + 1))
+
+            # a result in a shape this tool cannot save is paid for, so it is not sent again on its own
+            odd, odd_plan = clean_run("odd")
+            open_request(odd, odd_plan, "req-oddshape")
+            posts = len(seen)
+            first_try = quiet(odd, odd_plan, "test-key")
+            second_try = quiet(odd, odd_plan, "test-key")
+            checks.append(("a result this tool cannot save is not sent again on its own",
+                           first_try == 1 and second_try == 1 and len(seen) == posts
+                           and len(pending_requests(odd / "generations.jsonl")) == 1))
+
+            # the same shot id twice in a plan is one request
+            twice, _ = clean_run("twice")
+            twice_doc = json.loads((twice / "shots.json").read_text())
+            twice_doc["shots"].append(dict(twice_doc["shots"][0]))
+            (twice / "shots.json").write_text(json.dumps(twice_doc))
+            twice_plan = plan(twice, "test/image", "flux", {"shot_01"}, replace=False)
+            checks.append(("a shot id that is in the plan twice is planned once", len(twice_plan["jobs"]) == 1))
+
+            # a log that cannot be written stops the run before anything is sent
+            sealed, sealed_plan = clean_run("sealed")
+            (sealed / "generations.jsonl").mkdir()
+            posts = len(seen)
+            no_log = None
+            try:
+                execute(sealed, sealed_plan, "test-key", workers=1)
+            except Stop as err:
+                no_log = str(err)
+            checks.append(("a log that cannot be written stops the run before anything is sent",
+                           no_log is not None and "Nothing was sent" in no_log and len(seen) == posts))
+
+            # a log line cut short does not swallow the next one
+            torn, torn_plan = clean_run("torn")
+            (torn / "generations.jsonl").write_text('{"shot": "shot_01", "event": "subm')
+            execute(torn, torn_plan, "test-key", workers=1)
+            checks.append(("a log line cut short by an earlier run does not swallow the next line",
+                           sum(1 for e in events_loose(torn) if e.get("event") == "submitted") == 1
+                           and sum(1 for e in events_loose(torn) if e.get("event") == "saved") == 1))
+
+            # two runs at once on one folder: the second is refused
+            try:
+                import fcntl
+                held = (torn / "generations.jsonl").open("a")
+                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                posts = len(seen)
+                busy_folder = None
+                try:
+                    execute(torn, torn_plan, "test-key", workers=1)
+                except Stop as err:
+                    busy_folder = str(err)
+                held.close()
+                checks.append(("a second run on a folder that is already generating sends nothing",
+                               busy_folder is not None and "another sk generate" in busy_folder and len(seen) == posts))
+            except ImportError:
+                pass
 
             pinned_urls = queue_urls("test/image", "r 1/..", {"status_url": "https://evil.test/status",
                                                                "response_url": "https://evil.test/result"})
-            kept_urls = queue_urls("test/image", "r1", {"status_url": f"{base}/a/status", "response_url": f"{base}/a"})
+            kept_urls = queue_urls("test/image/v2", "r1", {"status_url": f"{base}/test/image/requests/r1/status",
+                                                           "response_url": f"{base}/test/image/requests/r1"})
+            other_urls = queue_urls("test/image", "r1", {"status_url": f"{base}/other/app/requests/r1/status",
+                                                        "response_url": f"{base}/test/image/requests/r2"})
             checks.append(("the key only follows a status or result address on the queue's own host",
-                           pinned_urls == (f"{base}/test/image/requests/r%201%2F../status", f"{base}/test/image/requests/r%201%2F..")
-                           and kept_urls == (f"{base}/a/status", f"{base}/a")))
+                           pinned_urls == (f"{base}/test/image/requests/r%201%2F../status", f"{base}/test/image/requests/r%201%2F..")))
+            checks.append(("an address from a reply or the log is used only for this request id, under this model",
+                           kept_urls == (f"{base}/test/image/requests/r1/status", f"{base}/test/image/requests/r1")
+                           and other_urls == (f"{base}/test/image/requests/r1/status", f"{base}/test/image/requests/r1")))
 
             moved = None
             try:
@@ -980,7 +1145,7 @@ def selftest() -> int:
             too_big = None
             try:
                 download(base + "/file.png", Path(tmp) / "huge", "image")
-            except Ended as err:
+            except Stop as err:
                 too_big = str(err)
             MAX_DOWNLOAD_BYTES = real_cap
             checks.append(("a result over the size limit is not saved", too_big is not None and not list(Path(tmp).glob("huge*"))))
@@ -998,8 +1163,20 @@ def selftest() -> int:
             relinked = plan(linked_run, "test/image", "flux", {"shot_01"}, replace=False)
             checks.append(("a frame that is a link out of the run folder is never uploaded",
                            not linked or newest_frame(linked_run, "shot_01") is None))
-            checks.append(("and it still counts as the shot's frame, so it is not made again over the file it points to",
-                           not linked or (not relinked["jobs"] and "already has" in relinked["skipped"][0][1])))
+            forced = plan(linked_run, "test/image", "flux", {"shot_01"}, replace=True)
+            checks.append(("and it is never made again over the file it points to, with or without --replace",
+                           not linked or (not relinked["jobs"] and not forced["jobs"] and "link out of this folder" in forced["skipped"][0][1])))
+            away = Path(tmp) / "away"
+            away.mkdir()
+            roomy, _ = clean_run("roomy")
+            try:
+                (roomy / "frames").mkdir()
+                (roomy / "frames" / "round-1").symlink_to(away, target_is_directory=True)
+                roomy_plan = plan(roomy, "test/image", "flux", {"shot_01"}, replace=False)
+                checks.append(("a round folder that is a link out of the run folder is never written to",
+                               not roomy_plan["jobs"] and "link out of this folder" in roomy_plan["skipped"][0][1]))
+            except OSError:
+                pass
 
             import contextlib
             import io
@@ -1054,6 +1231,8 @@ def main() -> int:
     p.add_argument("--shots", help="Only these shots, comma separated: shot_02,shot_04")
     p.add_argument("--yes", action="store_true", help="Send the requests. Without it, only the plan is shown")
     p.add_argument("--replace", action="store_true", help="Make a shot again even if it has an unreviewed frame")
+    p.add_argument("--resend", action="store_true",
+                   help="Give up on a request an earlier run sent and never saved, and send the shot again. fal may bill both")
     p.add_argument("--sound", action="store_true",
                    help="Ask a video model that offers sound to add it. shots.json is left as it is")
     p.add_argument("--workers", type=int, default=3, help="Requests to run at once (default 3)")
@@ -1098,12 +1277,13 @@ def main() -> int:
         if count > args.max_jobs:
             raise Stop(f"this would send {count} requests and the limit is {args.max_jobs}. Nothing was sent. "
                        f"Name fewer shots with --shots, or raise the limit: --max-jobs {count}")
-        key = find_key(out_dir.resolve())
+        key, key_from = find_key_and_source(out_dir.resolve())
         if not key:
             raise Stop("no fal key found. Set FAL_KEY, or put FAL_KEY=... in a .env file in this folder. "
                        "Get a key at https://fal.ai/dashboard/keys")
         print(f"\n  sending {count} request{'' if count == 1 else 's'} to fal")
-        return execute(out_dir, the_plan, key, args.workers)
+        print(f"  key      from {key_from}")
+        return execute(out_dir, the_plan, key, args.workers, resend=args.resend)
     except Stop as err:
         print(f"ERROR: {err}")
         return 1
