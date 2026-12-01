@@ -4,6 +4,35 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- **Sketch first.** After the lock pictures, every shot of a long piece is sketched in
+  pencil, with the lock pictures as references, so the same faces and places hold from
+  panel to panel. Each sketch is checked, only the misses are remade, and each frame is
+  then made from its approved sketch. Files: `prompts/sketches/round-N/`,
+  `sketches/round-N/`, `critiques/sketches/round-N/`. Rules for the sketch prompt and
+  its check: `skills/long-form-architect/references/sketches.md`. Tested on one 14-shot
+  piece.
+- **The board shows the sketches.** A sketch stands in for the frame until the frame
+  arrives, each card says whether its sketch is to check, to remake or approved, and the
+  shot's panel shows every sketch round with what its check said. Once frames exist,
+  the Drawings switch shows each shot as the sketch it was made from. The next step for
+  a long piece is now: lock pictures, sketches, the misses remade, the frames.
+- **`sk generate` sends reference pictures.** A prompt's `# refs:` pictures are sent, in
+  order, to a model that takes them. Each must be a picture inside the run folder, not
+  hidden and not a link out of it; a shot whose pictures cannot all be sent is not sent.
+  Before, such a shot was skipped.
+- **`sk generate --sketches`** makes the sketch round.
+- **`# params:` can set any fixed-choice setting a model lists**, such as
+  `resolution=2k`.
+- `flux-3` and `flux-3-edit` in `tools/fal-models.json`.
+
+### Changed
+
+- A long piece's next step after the lock pictures is "Sketch every shot". The board
+  offers to skip it, and a piece that already has frames and no sketches keeps the old
+  order: scene masters, then the rest.
+
 ## [3.9.2] - 2026-12-01
 
 A security and safety pass over the tools, after an audit of 3.9.0 and two independent

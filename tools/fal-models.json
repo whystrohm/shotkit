@@ -1,7 +1,9 @@
 {
-  "note": "Which fal.ai model each Shotkit generator name sends to. Edit freely: fal adds models often, and any fal model id also works directly with --model. Checked against fal's model list on 2026-11-13. Midjourney and Veo are not listed here because fal's list had no model for them that day.",
+  "note": "Which fal.ai model each Shotkit generator name sends to. Edit freely: fal adds models often, and any fal model id also works directly with --model. Checked against fal's model list on 2026-11-13; flux-3 and flux-3-edit added 2026-12-01. Midjourney and Veo are not listed here because fal's list had no model for them that day.",
   "models": {
     "flux": "fal-ai/flux-2-pro",
+    "flux-3": "blackforestlabs/flux-3/text-to-image",
+    "flux-3-edit": "blackforestlabs/flux-3/edit-image",
     "nano-banana": "fal-ai/nano-banana-2",
     "seedream": "bytedance/seedream/v5.5/text-to-image",
     "ideogram": "ideogram/v4.5",

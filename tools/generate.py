@@ -61,7 +61,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from _shotkit import IMAGE_EXTS, SHOT_ID_RE, inside, iso_instant, load_json, round_dirs
+from _shotkit import IMAGE_EXTS, SHOT_ID_RE, folder_ref, inside, is_picture, iso_instant, load_json, own_file, round_dirs
 
 TOOLS = Path(__file__).resolve().parent
 MODELS_FILE = TOOLS / "fal-models.json"
@@ -83,6 +83,8 @@ MIME_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "vide
 EXT_MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp"}
 
 # The names fal models use for the picture a video starts from, most common first.
+# The inputs an image model takes its reference pictures on, most models first.
+REF_KEYS = ("image_urls", "reference_image_urls", "input_image_urls")
 START_IMAGE_KEYS = ("start_image_url", "image_url", "first_frame_url", "first_frame_image", "image")
 # The names fal models use for the picture a video ends on.
 END_IMAGE_KEYS = ("tail_image_url", "end_image_url", "last_frame_url", "last_frame_image", "end_image")
@@ -216,11 +218,26 @@ def data_url(frame: Path) -> str:
     return f"data:{mime};base64," + base64.b64encode(frame.read_bytes()).decode("ascii")
 
 
+def ref_key(schema: dict) -> str | None:
+    """The input a model takes reference pictures on, or None when it takes none."""
+    props = schema.get("properties") or {}
+    return next((k for k in REF_KEYS if k in props), None)
+
+
 def build_input(schema: dict, prompt: str, aspect: str, params: dict, frame: Path | None,
-                seconds: float, end_frame: Path | None = None, sound: bool = False) -> dict:
+                seconds: float, end_frame: Path | None = None, sound: bool = False,
+                refs: list[Path] | None = None) -> dict:
     """Fill the inputs this model accepts. Anything it does not list is left out."""
     props = schema["properties"]
     body: dict = {}
+    if refs:
+        key = ref_key(schema)
+        if key is None:
+            raise Stop("this model takes no reference pictures")
+        most = props[key].get("maxItems")
+        if isinstance(most, int) and len(refs) > most:
+            raise Stop(f"this model takes at most {most} reference pictures and the prompt lists {len(refs)}")
+        body[key] = [data_url(r) for r in refs]
     if "prompt" in props:
         body["prompt"] = prompt
 
@@ -241,6 +258,13 @@ def build_input(schema: dict, prompt: str, aspect: str, params: dict, frame: Pat
         body["seed"] = int(params["seed"])
     if "negative_prompt" in props and params.get("negative_prompt"):
         body["negative_prompt"] = params["negative_prompt"]
+    # Any other setting the prompt's params line names is sent when the model lists it
+    # with a fixed set of values and the value is one of them, such as resolution=2k.
+    for name, value in params.items():
+        if name in body or name in ("prompt", "seed", "negative_prompt"):
+            continue
+        if name in props and value in [str(v) for v in enum_of(props[name])]:
+            body[name] = value
 
     start_key = next((k for k in START_IMAGE_KEYS if k in props), None)
     if start_key:
@@ -416,10 +440,13 @@ def download(url: str, dest_stem: Path, kind: str) -> Path:
 # The run on disk
 # --------------------------------------------------------------------------
 
-def read_prompts(out_dir: Path, generator: str) -> dict[str, dict]:
-    """The newest prompt per shot for one generator: {shot_id: {round, file, body, params}}."""
+def read_prompts(out_dir: Path, generator: str, base: str = "prompts") -> dict[str, dict]:
+    """The newest prompt per shot for one generator: {shot_id: {round, file, body, params, refs}}.
+
+    refs is the list of pictures the prompt names under `# refs:`, as written, comma
+    separated. base "prompts/sketches" reads the sketch prompts."""
     found: dict[str, dict] = {}
-    for round_no, directory in round_dirs(out_dir, "prompts"):
+    for round_no, directory in round_dirs(out_dir, base):
         for name in (f"{generator}.txt", f"revised-{generator}.txt"):
             path = directory / name
             if not path.is_file() or not inside(out_dir, path):
@@ -428,7 +455,7 @@ def read_prompts(out_dir: Path, generator: str) -> dict[str, dict]:
             for raw in path.read_text(encoding="utf-8").splitlines():
                 header = SHOT_HEADER.match(raw)
                 if header:
-                    current = {"round": round_no, "file": str(path.relative_to(out_dir)), "body": [], "params": {}, "refs": False}
+                    current = {"round": round_no, "file": str(path.relative_to(out_dir)), "body": [], "params": {}, "refs": []}
                     found[header.group(1).lower()] = current
                     continue
                 if current is None:
@@ -438,7 +465,7 @@ def read_prompts(out_dir: Path, generator: str) -> dict[str, dict]:
                     if text.lower().startswith("params"):
                         current["params"] = parse_params(text.split(":", 1)[-1])
                     elif text.lower().startswith("refs") and text.split(":", 1)[-1].strip():
-                        current["refs"] = True
+                        current["refs"] += [r.strip() for r in text.split(":", 1)[-1].split(",") if r.strip()]
                     continue
                 current["body"].append(raw)
     for entry in found.values():
@@ -461,7 +488,7 @@ def parse_params(text: str) -> dict:
 
 
 def existing(out_dir: Path, kind: str, round_no: int, shot_id: str) -> Path | None:
-    exts = IMAGE_EXTS if kind == "frames" else ("mp4", "mov", "m4v", "webm")
+    exts = IMAGE_EXTS if kind in ("frames", "sketches") else ("mp4", "mov", "m4v", "webm")
     for ext in exts:
         path = out_dir / kind / f"round-{round_no}" / f"{shot_id}.{ext}"
         if path.exists():
@@ -489,6 +516,22 @@ def bridge_frame(out_dir: Path, shot_id: str, last: bool) -> Path | None:
     return newest_frame(out_dir, shot_id)
 
 
+def resolve_refs(out_dir: Path, refs: list[str]) -> tuple[list[Path], str | None]:
+    """The reference pictures a prompt names, as files of this run, or the reason one is not.
+
+    Each is uploaded, so each must be a plain path to a real picture inside the run folder,
+    not hidden and not reached through a link out of it."""
+    found: list[Path] = []
+    for ref in refs:
+        _, path = folder_ref(out_dir, ref)
+        if path is None or not own_file(out_dir, path):
+            return [], f"'{ref}' under '# refs:' is not a file in this run folder"
+        if not is_picture(path):
+            return [], f"'{ref}' under '# refs:' is not a picture"
+        found.append(path)
+    return found, None
+
+
 def load_models() -> dict:
     data, err = load_json(MODELS_FILE)
     if err or not isinstance(data, dict):
@@ -497,7 +540,7 @@ def load_models() -> dict:
 
 
 def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | None,
-         replace: bool, sound: bool = False) -> dict:
+         replace: bool, sound: bool = False, sketches: bool = False) -> dict:
     shots_doc, err = load_json(out_dir / "shots.json")
     if err or not isinstance(shots_doc, dict):
         raise Stop(err or "shots.json is not readable")
@@ -509,13 +552,18 @@ def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | N
         raise Stop(f"'{model}' is not a generator Shotkit maps to fal ({known}) and not a fal model id.")
     if generator is None:
         raise Stop(f"{endpoint} is a fal model id, so say which prompt file to send: --prompts flux")
-    prompts = read_prompts(out_dir, generator)
+    base = "prompts/sketches" if sketches else "prompts"
+    prompts = read_prompts(out_dir, generator, base)
     if not prompts:
-        raise Stop(f"no prompts for '{generator}' in {out_dir}/prompts. Ask Claude: write {generator} prompts.")
+        what = "sketch prompts" if sketches else "prompts"
+        raise Stop(f"no {what} for '{generator}' in {out_dir}/{base}. Ask Claude: write {generator} {what}.")
 
     schema = model_schema(endpoint)
     video = is_video(schema)
-    kind = "clips" if video else "frames"
+    if sketches and video:
+        raise Stop(f"{endpoint} makes clips. A sketch is a picture: use an image model.")
+    kind = "clips" if video else "sketches" if sketches else "frames"
+    reviews = "critiques/sketches" if sketches else "critiques"
     aspect = (shots_doc.get("project") or {}).get("aspect") or "16:9"
     audio = (shots_doc.get("project") or {}).get("audio")
     sound = sound or (isinstance(audio, dict) and audio.get("clips_have_sound") is True)
@@ -547,9 +595,9 @@ def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | N
         if have and not inside(out_dir, have):
             skipped.append((shot_id, f"{have.relative_to(out_dir)} is a link out of this folder, and is left as it is"))
             continue
-        reviewed = (out_dir / "critiques" / f"round-{round_no}" / f"{shot_id}.critique.json").exists()
+        reviewed = (out_dir / reviews / f"round-{round_no}" / f"{shot_id}.critique.json").exists()
         if have and not video and reviewed:
-            skipped.append((shot_id, f"round {round_no} frame is reviewed and stays as it is"))
+            skipped.append((shot_id, f"round {round_no} {'sketch' if sketches else 'frame'} is reviewed and stays as it is"))
             continue
         if have and not replace:
             skipped.append((shot_id, f"already has {have.relative_to(out_dir)}"))
@@ -560,11 +608,24 @@ def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | N
         if not video and source.get("type") in ("own", "design"):
             skipped.append((shot_id, "uses your own media"))
             continue
-        if not video and entry.get("refs"):
-            # The prompt was written to go with pictures. Sent alone it is paid for and wrong.
-            skipped.append((shot_id, "its prompt lists pictures under '# refs:', and this tool "
-                                     "cannot send reference pictures yet. Make it in the generator's own app"))
-            continue
+        refs: list[Path] = []
+        if entry.get("refs"):
+            # The prompt was written to go with pictures. Sent without them it is paid for
+            # and wrong, so a shot whose pictures cannot all be sent is not sent at all.
+            if video:
+                skipped.append((shot_id, "a clip starts from its frame; '# refs:' is for pictures"))
+                continue
+            if ref_key(schema) is None:
+                skipped.append((shot_id, f"its prompt lists pictures under '# refs:', and {endpoint} "
+                                         "takes no reference pictures. Use a model that does, such as flux-3-edit"))
+                continue
+            refs, why = resolve_refs(out_dir, entry["refs"])
+            most = schema["properties"][ref_key(schema)].get("maxItems")
+            if not why and isinstance(most, int) and len(refs) > most:
+                why = f"its prompt lists {len(refs)} pictures and {endpoint} takes at most {most}"
+            if why:
+                skipped.append((shot_id, why))
+                continue
         if video and source.get("type") == "generate" and source.get("start") and source.get("end"):
             # A bridge: it starts where one shot ends and ends where the next begins.
             frame = bridge_frame(out_dir, str(source["start"]), last=True) or frame
@@ -581,18 +642,21 @@ def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | N
             "prompt": entry["body"], "params": entry["params"], "frame": frame,
             "end_frame": end_frame, "seconds": seconds,
             "dest": out_dir / kind / f"round-{round_no}" / shot_id,
-            "input": build_input(schema, entry["body"], aspect, entry["params"], frame, seconds, end_frame, sound),
+            "refs": refs,
+            "input": build_input(schema, entry["body"], aspect, entry["params"], frame, seconds, end_frame, sound, refs),
         })
     return {"endpoint": endpoint, "generator": generator, "video": video, "kind": kind,
             "aspect": aspect, "jobs": jobs, "skipped": skipped}
 
 
 def describe(job: dict) -> str:
-    shown = {k: v for k, v in job["input"].items() if k != "prompt" and not str(v).startswith("data:")}
+    shown = {k: v for k, v in job["input"].items() if k != "prompt" and not str(v).startswith(("data:", "['data:"))}
     if job["frame"] is not None:
         shown["from"] = job["frame"].name
     if job.get("end_frame") is not None:
         shown["to"] = job["end_frame"].name
+    if job.get("refs"):
+        shown["refs"] = " + ".join(r.name for r in job["refs"])
     return ", ".join(f"{k}={v}" for k, v in shown.items())
 
 
@@ -658,7 +722,7 @@ def execute(out_dir: Path, the_plan: dict, key: str, workers: int, resend: bool 
     def one(job: dict) -> tuple[str, str | None]:
         base = {
             "shot": job["shot"], "round": job["round"], "model": the_plan["endpoint"],
-            "prompt_file": job["prompt_file"],
+            "kind": the_plan["kind"], "prompt_file": job["prompt_file"],
             "prompt_sha256": hashlib.sha256(job["prompt"].encode("utf-8")).hexdigest(),
             # Everything that was sent: the prompt, the size, the seed, the start frame.
             # An open request is picked up only by a job that would send the same thing.
@@ -790,6 +854,9 @@ def selftest() -> int:
                     props.update({"image_size": {"anyOf": [{"enum": ["portrait_16_9", "landscape_16_9"]}]},
                                   "num_images": {"type": "integer"}, "seed": {"type": "integer"},
                                   "output_format": {"enum": ["jpeg", "png"]}})
+                    if "edit" in self.path:
+                        props["image_urls"] = {"type": "array", "maxItems": 2}
+                        props["resolution"] = {"type": "string", "enum": ["1k", "2k"]}
                 self.reply({"components": {"schemas": {"XInput": {"properties": props, "required": ["prompt"]}}}})
             elif self.path == "/moved":
                 self.send_response(302)
@@ -887,6 +954,68 @@ def selftest() -> int:
             checks.append(("a prompt that lists pictures under '# refs:' is not sent as text alone",
                            "shot_01" not in {j["shot"] for j in held["jobs"]}
                            and any(sid == "shot_01" and "refs" in why for sid, why in held["skipped"])))
+
+            # the same prompt, to a model that takes reference pictures: sent with them
+            (needs / "locks").mkdir(exist_ok=True)
+            (needs / "locks" / "lock_founder.png").write_bytes(png)
+            sent = plan(needs, "test/edit", "flux", {"shot_01"}, replace=False)
+            urls = sent["jobs"][0]["input"].get("image_urls") if sent["jobs"] else None
+            checks.append(("a prompt that lists a picture is sent with that picture",
+                           isinstance(urls, list) and len(urls) == 1 and urls[0].startswith("data:image/png;base64,")
+                           and base64.b64decode(urls[0].split(",", 1)[1]) == png))
+
+            first.write_text(re.sub(r"(?m)^(# refs: .*)$", r"\1\n# params: resolution=2k", first.read_text(), count=1))
+            sized = plan(needs, "test/edit", "flux", {"shot_01"}, replace=False)["jobs"][0]["input"]
+            first.write_text(first.read_text().replace("resolution=2k", "resolution=8k, prompt=other"))
+            unsized = plan(needs, "test/edit", "flux", {"shot_01"}, replace=False)["jobs"][0]["input"]
+            checks.append(("a setting the params line names is sent when the model lists that value",
+                           sized.get("resolution") == "2k" and "resolution" not in unsized
+                           and unsized["prompt"] != "other"))
+
+            def refused(ref: str) -> str | None:
+                first.write_text(re.sub(r"(?m)^# refs: .*$", "# refs: " + ref, first.read_text(), count=1))
+                held = plan(needs, "test/edit", "flux", {"shot_01"}, replace=False)
+                return None if held["jobs"] else next((why for sid, why in held["skipped"] if sid == "shot_01"), "")
+
+            outside_pic = Path(tmp) / "outside.png"
+            outside_pic.write_bytes(png)
+            (needs / ".env").write_text("FAL_KEY=secret\n")
+            (needs / "locks" / "notes.txt").write_text("not a picture\n")
+            (needs / "locks" / "out.png").symlink_to(outside_pic)
+            checks.append(("a picture outside the run folder is never sent", bool(refused("../outside.png"))))
+            checks.append(("an absolute path is never sent", bool(refused(str(outside_pic)))))
+            checks.append(("a hidden file is never sent", bool(refused(".env"))))
+            checks.append(("a link out of the run folder is never sent", bool(refused("locks/out.png"))))
+            checks.append(("a file that is not a picture is never sent", "not a picture" in (refused("locks/notes.txt") or "")))
+            checks.append(("a missing picture holds the shot back", bool(refused("locks/nobody.png"))))
+            checks.append(("one bad picture holds back the whole shot, not only that picture",
+                           bool(refused("locks/lock_founder.png, ../outside.png"))))
+            checks.append(("more pictures than the model takes holds the shot back",
+                           "at most 2" in (refused("locks/lock_founder.png, locks/lock_founder.png, locks/lock_founder.png") or "")))
+
+            # sketches: their own prompts, their own folder, their own reviews
+            sk = Path(tmp) / "sketching"
+            shutil.copytree(run, sk)
+            (sk / "prompts" / "sketches" / "round-1").mkdir(parents=True)
+            (sk / "prompts" / "sketches" / "round-1" / "flux.txt").write_text(
+                "# shot_01\nA rough pencil storyboard sketch of the founder at the bench.\n")
+            drawn = plan(sk, "test/image", "flux", None, replace=False, sketches=True)
+            checks.append(("--sketches sends the sketch prompts and saves to sketches/round-N",
+                           [j["shot"] for j in drawn["jobs"]] == ["shot_01"] and drawn["kind"] == "sketches"
+                           and drawn["jobs"][0]["dest"] == sk / "sketches" / "round-1" / "shot_01"
+                           and drawn["jobs"][0]["prompt"].startswith("A rough pencil")))
+            (sk / "sketches" / "round-1").mkdir(parents=True)
+            (sk / "sketches" / "round-1" / "shot_01.png").write_bytes(png)
+            (sk / "critiques" / "sketches" / "round-1").mkdir(parents=True)
+            (sk / "critiques" / "sketches" / "round-1" / "shot_01.critique.json").write_text('{"verdict": "ACCEPT"}')
+            kept_sketch = plan(sk, "test/image", "flux", None, replace=True, sketches=True)
+            checks.append(("a reviewed sketch is never made again", not kept_sketch["jobs"]))
+            no_clip = None
+            try:
+                plan(sk, "test/video", "flux", None, replace=False, sketches=True)
+            except Stop as err:
+                no_clip = str(err)
+            checks.append(("a video model cannot make sketches", bool(no_clip) and "picture" in no_clip))
 
             bad = None
             try:
@@ -1233,6 +1362,8 @@ def main() -> int:
     p.add_argument("--replace", action="store_true", help="Make a shot again even if it has an unreviewed frame")
     p.add_argument("--resend", action="store_true",
                    help="Give up on a request an earlier run sent and never saved, and send the shot again. fal may bill both")
+    p.add_argument("--sketches", action="store_true",
+                   help="Make the sketches: send prompts/sketches/ and save to sketches/round-N/")
     p.add_argument("--sound", action="store_true",
                    help="Ask a video model that offers sound to add it. shots.json is left as it is")
     p.add_argument("--workers", type=int, default=3, help="Requests to run at once (default 3)")
@@ -1253,9 +1384,9 @@ def main() -> int:
         if not (out_dir / "shots.json").exists():
             raise Stop(f"shots.json not found in {out_dir}")
         only = {s.strip() for s in args.shots.split(",") if s.strip()} if args.shots else None
-        the_plan = plan(out_dir, args.model, args.prompts, only, args.replace, args.sound)
+        the_plan = plan(out_dir, args.model, args.prompts, only, args.replace, args.sound, args.sketches)
 
-        what = "clip" if the_plan["video"] else "frame"
+        what = "clip" if the_plan["video"] else "sketch" if args.sketches else "frame"
         count = len(the_plan["jobs"])
         print(f"  model    {the_plan['endpoint']}")
         print(f"  prompts  {the_plan['generator']}")
