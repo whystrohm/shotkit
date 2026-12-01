@@ -2,12 +2,30 @@
 
 ## Reporting a problem
 
-Write to [hello@whystrohm.com](mailto:hello@whystrohm.com) with "Shotkit security" in the
-subject. Please do not open a public issue for a security problem. Say what you found,
-how to reproduce it and which version you ran (`sk doctor` prints it). You will get a
-reply within three working days.
+Report it in private. Either way works:
 
-The latest release is the supported version.
+- On GitHub, open the repository's **Security** tab and choose **Report a vulnerability**.
+- Or write to [hello@whystrohm.com](mailto:hello@whystrohm.com) with "Shotkit security" in
+  the subject.
+
+Please do not open a public issue for a security problem. Say what you found, how to
+reproduce it and which version you ran (`sk doctor` prints it). You will get a reply
+within three working days.
+
+## Supported versions
+
+The latest release is the supported version. A fix lands on `main` first and is listed in
+[CHANGELOG.md](CHANGELOG.md) under its version.
+
+## How the repository is kept
+
+- Every change to `main` goes through a pull request, and the checks in
+  `tools/check.sh` must pass before it merges.
+- GitHub secret scanning and push protection are on. `tools/validate_no_secrets.py`
+  runs the same kind of check in CI and on your own machine.
+- The workflow has read-only access, uses no secrets and pins each action to a commit.
+  Dependabot proposes updates to those pins.
+- GitHub code scanning reads the Python tools and the workflow.
 
 ## What Shotkit touches
 
