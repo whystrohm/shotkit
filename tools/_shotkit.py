@@ -68,8 +68,8 @@ PALETTE_ROLES = ("background", "ink", "accent", "muted", "rule")
 RUN_ID_RE = re.compile(r"^([0-9]{8}T[0-9]{6}Z)-[0-9a-f]{8}$")
 ISO_INSTANT_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-SHOT_ID_RE = re.compile(r"^shot_[0-9]{2,3}$")
-TEXT_ID_RE = re.compile(r"^text_[0-9]{2,3}$")
+SHOT_ID_RE = re.compile(r"^shot_[0-9]{2,3}\Z")
+TEXT_ID_RE = re.compile(r"^text_[0-9]{2,3}\Z")
 
 HEX_RE = re.compile(r"#[0-9A-Fa-f]{6}")
 PLACEHOLDER_HEX_RE = re.compile(r"#_{6}")
@@ -381,6 +381,52 @@ def find_frame(output_dir: Path, shot_id: str, round_no: int | None = None) -> P
     return None
 
 
+def inside(root: Path, path: Path) -> bool:
+    """
+    Whether a path stays in the run folder once `..` and links are followed.
+
+    A plan, a media list or a card file can come from someone else. Any path one of them
+    names is tested with this before it is read, copied, embedded or uploaded.
+    """
+    try:
+        return root.resolve() in path.resolve().parents
+    except (OSError, ValueError, RuntimeError):  # RuntimeError: a link that loops
+        return False
+
+
+# A reference is a plain relative path. A colon makes it an address (javascript:, C:),
+# a backslash is read by a browser as a slash, and a control character or a space at
+# either end is dropped by a browser before it reads the address.
+_NOT_A_PATH_RE = re.compile(r"[:\\\x00-\x1f\x7f]|^\s|\s\Z")
+
+
+def folder_ref(root: Path, ref, default: str | None = None) -> tuple[str, Path | None]:
+    """
+    (the reference as written, its path) for a file a plan names, such as the brand lock.
+
+    The path is None when the reference is not a plain path inside the run folder: one
+    that climbs out with `..`, an absolute path, or an address such as `javascript:`,
+    however it is spelled.
+    Callers treat None as a missing file and never read or link it.
+    """
+    if not isinstance(ref, str) or not ref:
+        ref = default
+    if not isinstance(ref, str) or not ref:
+        return ("", None)
+    if _NOT_A_PATH_RE.search(ref) or not inside(root, root / ref):
+        return (ref, None)
+    return (ref, root / ref)
+
+
+def csv_cell(value) -> str:
+    """
+    Text for a spreadsheet cell. A cell that starts with =, +, - or @ is read as a
+    formula when the file is opened, so it gets a leading apostrophe and stays text.
+    """
+    text = "" if value is None else str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
 def lock_picture(output_dir: Path, lock: dict) -> Path | None:
     """
     The approved picture of a lock in a long piece, or None while there is none.
@@ -392,11 +438,10 @@ def lock_picture(output_dir: Path, lock: dict) -> Path | None:
     lock_id = lock.get("id")
     if not isinstance(lock_id, str):
         return None
-    root = output_dir.resolve()
     candidates = [output_dir / lock["image"]] if isinstance(lock.get("image"), str) else []
     candidates += [output_dir / "locks" / f"{lock_id}.{ext}" for ext in IMAGE_EXTS]
     for path in candidates:
-        if path.is_file() and root in path.resolve().parents:
+        if path.is_file() and inside(output_dir, path):
             return path
     return None
 

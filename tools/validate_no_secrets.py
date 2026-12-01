@@ -50,12 +50,15 @@ def scan_text(text: str) -> list[tuple[int, str, str]]:
     """(line number, what, the first four characters) for every finding."""
     found = []
     for number, line in enumerate(text.splitlines(), 1):
-        if len(line) > 4000:
-            continue
         for label, shape in SHAPES:
-            hit = shape.search(line)
-            if hit and not PLACEHOLDER.search(hit.group(0)):
+            # Every match on the line, so a placeholder early in a long line hides nothing after it.
+            hit = next((h for h in shape.finditer(line) if not PLACEHOLDER.search(h.group(0))), None)
+            if hit:
                 found.append((number, label, hit.group(0)[:4]))
+        if len(line) > 4000:
+            # A minified or embedded line. Key shapes are still looked for above. The
+            # NAME=value rule is skipped here, where it only finds noise.
+            continue
         for hit in ASSIGN.finditer(line):
             value = hit.group(2)
             # A real secret is long and mixes character kinds. Code that reads a key
@@ -113,6 +116,7 @@ def selftest() -> int:
         ("catches a GitHub token", bool(scan_text("ghp_" + "aB3" * 12))),
         ("catches a private key block", bool(scan_text("-----BEGIN RSA " + "PRIVATE KEY-----"))),
         ("catches a named secret with a real-looking value", bool(scan_text("API_" + 'SECRET="q8Zp2Lm9' + 'Xc4Vb7Nn"'))),
+        ("catches a key in a line of any length", bool(scan_text("x" * 6000 + f" {fal} " + "y" * 6000))),
         ("passes the placeholder the guide prints", not scan_text('export FAL_KEY="your-key"')),
         ("passes FAL_KEY=... in prose", not scan_text("put FAL_KEY=... in a .env file")),
         ("passes code that reads a key", not scan_text('key = os.environ["FAL_KEY"].strip()')),

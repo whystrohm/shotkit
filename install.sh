@@ -130,6 +130,9 @@ if [[ "$UNINSTALL" == "1" ]]; then
   for extra in "${TOOLS_TARGET}" "${PACKS_TARGET}"; do
     if [[ -d "${extra}" ]]; then
       echo "  [remove]  $(basename "${extra}")"
+      if [[ -f "${extra}/.env" ]]; then
+        echo "  [note]    $(basename "${extra}")/.env held your key and goes with it. The key itself still works at fal."
+      fi
       run rm -rf "${extra}"
     else
       echo "  [skip]    $(basename "${extra}"): not installed"
@@ -186,13 +189,24 @@ if [[ "$SKILLS_ONLY" != "1" ]]; then
   if [[ ! -d "${TOOLS_DIR}" ]]; then
     echo "  [skip]    tools: source missing"
   else
+    # A key the user put in shotkit-tools/.env is theirs. It is moved beside the install
+    # before the old tools go and moved back after the new ones land. If this run stops
+    # in between, the file is still there, and the next run puts it back.
+    KEPT_ENV="${ROOT}/shotkit-tools.env.kept"
     if [[ -d "${TOOLS_TARGET}" ]]; then
       echo "  [replace] shotkit-tools"
+      if [[ ( -f "${TOOLS_TARGET}/.env" || -L "${TOOLS_TARGET}/.env" ) && "$DRY_RUN" != "1" ]]; then
+        mv -f "${TOOLS_TARGET}/.env" "${KEPT_ENV}"
+      fi
       run rm -rf "${TOOLS_TARGET}"
     else
       echo "  [install] shotkit-tools"
     fi
     copy_tree "${TOOLS_DIR}" "${TOOLS_TARGET}"
+    if [[ ( -f "${KEPT_ENV}" || -L "${KEPT_ENV}" ) && -d "${TOOLS_TARGET}" && "$DRY_RUN" != "1" ]]; then
+      mv -f "${KEPT_ENV}" "${TOOLS_TARGET}/.env"
+      echo "  [keep]    shotkit-tools/.env"
+    fi
     write_version "${TOOLS_TARGET}/VERSION"
     # One finished run with frames, so `sk board --example` has something to show.
     if [[ -d "${SCRIPT_DIR}/examples/brightdock" ]]; then

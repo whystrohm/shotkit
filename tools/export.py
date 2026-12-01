@@ -50,7 +50,7 @@ from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import board  # noqa: E402
-from _shotkit import HEX_RE  # noqa: E402
+from _shotkit import HEX_RE, csv_cell  # noqa: E402
 
 SIZES = {
     "9x16": (1080, 1920), "4x5": (1080, 1350), "1x1": (1080, 1080), "16x9": (1920, 1080),
@@ -118,9 +118,9 @@ def plan_size(aspect: str | None) -> str:
 class Page:
     """The board of a run, written once to a scratch folder, and a browser to shoot it."""
 
-    def __init__(self, out_dir: Path, scratch: Path, browser: str | None):
+    def __init__(self, out_dir: Path, scratch: Path, browser: str | None, web_fonts: bool = True):
         self.out_dir, self.scratch, self.browser = out_dir, scratch, browser
-        self.data, _ = board.build(out_dir)
+        self.data, _ = board.build(out_dir, web_fonts=web_fonts)
         for shot in self.data["shots"]:
             for frame in shot["frames"]:
                 frame["src"] = (out_dir / frame["path"]).resolve().as_uri()
@@ -1520,7 +1520,7 @@ def make_edit(page: Page, dest: Path) -> dict:
         source = s.get("source") or {}
         picture = {"own": "Your footage", "design": "Drawn in code", "generate": "To generate", "missing": "To shoot"}.get(source.get("type"), "To generate")
         file = (s["clips"][-1]["path"] if s["clips"] else s["frames"][-1]["path"] if s["frames"] else "")
-        rows.writerow([
+        rows.writerow(csv_cell(cell) for cell in [
             s["n"], s.get("beat") or "", timecode(s["start"]), timecode(s["end"]), f"{s['end'] - s['start']:g}",
             FRAMING_WORDS.get(s.get("framing"), s.get("framing") or ""), ANGLE_WORDS.get(s.get("angle"), s.get("angle") or ""),
             MOTION_WORDS.get(s.get("motion"), s.get("motion") or ""), FOCUS_WORDS.get(s.get("depth_of_field"), s.get("depth_of_field") or ""),
@@ -1577,7 +1577,7 @@ def default_sizes(aspect: str | None) -> list[str]:
 
 
 def export(out_dir: Path, what: list[str], sizes: list[str] | None = None, music: Path | None = None,
-           browser: str | None = "find") -> dict:
+           browser: str | None = "find", web_fonts: bool = True) -> dict:
     """Make the asked-for files. Returns what was made, and `skipped` for what could not be."""
     out_dir = out_dir.resolve()
     if not (out_dir / "shots.json").is_file():
@@ -1588,7 +1588,7 @@ def export(out_dir: Path, what: list[str], sizes: list[str] | None = None, music
     report: dict = {"folder": str(dest), "skipped": []}
     with tempfile.TemporaryDirectory() as tmp:
         scratch = Path(tmp)
-        page = Page(out_dir, scratch, find_browser() if browser == "find" else browser)
+        page = Page(out_dir, scratch, find_browser() if browser == "find" else browser, web_fonts)
         for kind in asked:
             try:
                 if kind == "stills":
@@ -1748,6 +1748,21 @@ def selftest() -> int:
         folder = Path(report["edit"]["archive"]).parent / "edit"
         listing = (folder / "shot-list.csv").read_text().splitlines()
         edl = (folder / "cut.edl").read_text()
+        import csv as _csv
+        import json as _json
+        formula = Path(tmp) / "formula"
+        shutil.copytree(run, formula, ignore=shutil.ignore_patterns("export"))
+        formula_doc = _json.loads((formula / "shots.json").read_text())
+        formula_doc["shots"][0]["subject"] = "=HYPERLINK(\"https://evil.test\")"
+        formula_doc["shots"][0]["vo"] = "@SUM(1)"
+        (formula / "shots.json").write_text(_json.dumps(formula_doc))
+        formula_report = export(formula, ["edit"], browser=None)
+        with (Path(formula_report["edit"]["archive"]).parent / "edit" / "shot-list.csv").open(newline="") as handle:
+            first_row = list(_csv.reader(handle))[1]
+        checks.append(("a plan line that would be read as a formula is written to the shot list as text",
+                       "'=HYPERLINK(\"https://evil.test\")" in first_row and "'@SUM(1)" in first_row
+                       and not any(cell[:1] in "=+-@" for cell in first_row if cell)
+                       and csv_cell("Close-up") == "Close-up" and csv_cell(3) == "3"))
         checks.append(("the shot list has a row per shot, in a crew's words", len(listing) == shots_n + 1 and "Close-up" in FRAMING_WORDS.values()))
         checks.append(("the edit decision list has an event per shot and starts at hour one", edl.count("* FROM CLIP NAME") == shots_n and "01:00:00:00" in edl))
         checks.append(("the on-screen text is a subtitle file with planned times", "-->" in (folder / "text.srt").read_text()))
@@ -1796,6 +1811,7 @@ def main() -> int:
     p.add_argument("what", nargs="*", help="stills, deck, cut. Leave out for everything this computer can make")
     p.add_argument("--size", action="append", choices=sorted(SIZES), help="A still size. Repeat for more. Default: the plan's own, and 4x5 for a tall plan")
     p.add_argument("--music", type=Path, help="A music file to lay under the rough cut")
+    p.add_argument("--no-web-fonts", action="store_true", help="Do not link overlay fonts from Google Fonts while drawing stills")
     p.add_argument("--selftest", action="store_true", help="Prove the tool's guarantees")
     args = p.parse_args()
     if args.selftest:
@@ -1808,7 +1824,7 @@ def main() -> int:
         print(f"shotkit: '{unknown[0]}' is not something to export. Use: {', '.join(WHAT)}", file=sys.stderr)
         return 2
     try:
-        report = export(args.output_dir, list(args.what), args.size, args.music)
+        report = export(args.output_dir, list(args.what), args.size, args.music, web_fonts=not args.no_web_fonts)
     except Stop as stop:
         print(f"shotkit: {stop}", file=sys.stderr)
         return 1

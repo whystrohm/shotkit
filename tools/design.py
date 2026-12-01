@@ -41,6 +41,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shotkit import (  # noqa: E402
+    SHOT_ID_RE,
+    folder_ref,
     HEX_RE, REPO_ROOT, as_overlay_ids, critique_paths, load_json, parse_font_spec, parse_palette,
     parse_typography, round_dirs, sha256_file, sha256_text,
 )
@@ -179,16 +181,27 @@ def fetch_fonts(body: str) -> str | None:
         return None
 
 
+def own_stylesheet(css: str) -> bool:
+    """Whether a stylesheet is safe to put in the page: no markup, no @import, and no
+    address that is not font data already embedded in it."""
+    import re
+    if "<" in css or "@import" in css.lower():
+        return False
+    return all(target.strip().strip("'\"").startswith("data:") for target in re.findall(r"url\(([^)]*)\)", css, re.IGNORECASE))
+
+
 def fonts_css(out_dir: Path, body: str, web_fonts: bool = True) -> tuple[str, str]:
     """(stylesheet, "brand" or "system"). The stylesheet is kept in design/fonts.css."""
     if not web_fonts:
         return "", "system"
     cache = out_dir / FONTS
     head = f"/* {body} */\n"
-    if cache.is_file() and cache.read_text(encoding="utf-8").startswith(head):
+    # The cache goes into a style element as it is. What this tool writes there has no
+    # "<" and no address but embedded font data, so a cache with either is not ours.
+    if cache.is_file() and cache.read_text(encoding="utf-8").startswith(head) and own_stylesheet(cache.read_text(encoding="utf-8")):
         return cache.read_text(encoding="utf-8"), "brand"
     css = fetch_fonts(body)
-    if not css:
+    if not css or not own_stylesheet(head + css):
         return "", "system"
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(head + css, encoding="utf-8")
@@ -235,14 +248,17 @@ def plan(out_dir: Path) -> tuple[dict, dict[str, dict], dict, tuple[int, int]]:
     shots_doc, err = load_json(out_dir / "shots.json")
     if err or not isinstance(shots_doc, dict):
         raise Stop(f"no plan to draw for: {err or 'shots.json is not an object'}")
-    shots = {s["id"]: s for s in shots_doc.get("shots") or [] if isinstance(s, dict) and isinstance(s.get("id"), str)}
+    # A shot id becomes a file name, so only a real one is kept.
+    shots = {s["id"]: s for s in shots_doc.get("shots") or []
+             if isinstance(s, dict) and isinstance(s.get("id"), str) and SHOT_ID_RE.match(s["id"])}
     cards = read_cards(out_dir)
     problems = check_cards(cards, list(shots))
     if problems:
         raise Stop("the cards need fixing:\n  " + "\n  ".join(problems))
-    brand_path = out_dir / (shots_doc.get("brand_lock_ref") or "brand-lock.snapshot.md")
-    look = brand_look(brand_path.read_text(encoding="utf-8") if brand_path.is_file() else "")
-    look["brand_sha256"] = sha256_file(brand_path) if brand_path.is_file() else None
+    _, brand_path = folder_ref(out_dir, shots_doc.get("brand_lock_ref"), "brand-lock.snapshot.md")
+    has_brand = brand_path is not None and brand_path.is_file()
+    look = brand_look(brand_path.read_text(encoding="utf-8") if has_brand else "")
+    look["brand_sha256"] = sha256_file(brand_path) if has_brand else None
     size = SIZES[plan_size((shots_doc.get("project") or {}).get("aspect"))]
     return shots, cards, look, size
 
@@ -330,6 +346,32 @@ def selftest() -> int:
         look = brand_look((run / "brand-lock.snapshot.md").read_text())
         html = page_html(cards["shot_01"], look, "upper-third")
         checks.append(("a card's words cannot close the data element", "</script><b>" not in html))
+        # a font cache that is not a stylesheet, and a plan whose shot id is a path
+        from unittest import mock
+        refused = []
+        for bad in ("</style><script>1</script>", "@font-face{src:url(https://evil.test/f.woff2)}", "@import 'https://evil.test/x.css';"):
+            (run / FONTS).write_text("/* Inter */\n" + bad)
+            with mock.patch(f"{__name__}.fetch_fonts", return_value=None):
+                refused.append(fonts_css(run, "Inter") == ("", "system"))
+        (run / FONTS).write_text("/* Inter */\n@font-face{font-family:Inter;src:url(data:font/woff2;base64,AAAA)}")
+        checks.append(("a font cache that holds markup, an import or an outside address is not put in the page", all(refused)))
+        checks.append(("a font cache this tool wrote is used", fonts_css(run, "Inter")[1] == "brand"))
+        (run / FONTS).unlink()
+        odd = Path(tmp) / "odd"
+        shutil.copytree(run, odd)
+        odd_doc = json.loads((odd / "shots.json").read_text())
+        odd_doc["shots"].append(dict(odd_doc["shots"][0], id="../../escaped"))
+        odd_doc["brand_lock_ref"] = "../run/brand-lock.snapshot.md"
+        (odd / "shots.json").write_text(json.dumps(odd_doc))
+        (odd / CARDS).write_text(json.dumps({"version": "1.0", "cards": {**cards, "../../escaped": cards["shot_02"]}}))
+        try:
+            plan(odd)
+            odd_ok = False
+        except Stop as stop:
+            odd_ok = "escaped" in str(stop)
+        (odd / CARDS).write_text(json.dumps({"version": "1.0", "cards": cards}))
+        checks.append(("a shot id that is a path is not a shot, so its card is refused", odd_ok))
+        checks.append(("a brand lock outside the run folder is not read", plan(odd)[2]["brand_sha256"] is None))
         checks.append(("the card is drawn in the brand's own colours", look["colours"]["bg"] != DEFAULTS["bg"] or look["colours"]["acc"] != DEFAULTS["acc"]))
         try:
             draw(run, browser=None)
@@ -372,6 +414,7 @@ def main() -> int:
     p.add_argument("--check", action="store_true", help="Draw again and say if any picture changed")
     p.add_argument("--list", action="store_true", help="What each card is and where its frame is")
     p.add_argument("--kinds", action="store_true", help="The kinds of card and what each one takes")
+    p.add_argument("--no-web-fonts", action="store_true", help="Do not fetch the brand's font from Google Fonts; draw in a system face")
     p.add_argument("--selftest", action="store_true", help="Prove the tool's guarantees")
     args = p.parse_args()
     if args.selftest:
@@ -399,7 +442,7 @@ def main() -> int:
             for shot_id in changed:
                 print(f"  FAIL  {shot_id} is not the picture the receipt records")
             return 1 if changed else 0
-        receipt = draw(args.output_dir)
+        receipt = draw(args.output_dir, web_fonts=not args.no_web_fonts)
     except Stop as stop:
         print(f"shotkit: {stop}", file=sys.stderr)
         return 1

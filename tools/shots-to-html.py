@@ -42,6 +42,9 @@ import sys
 from pathlib import Path
 
 from _shotkit import (
+    SHOT_ID_RE,
+    folder_ref,
+    inside,
     IMAGE_EXTS,
     OVERLAY_WEIGHTS,
     PALETTE_ROLES,
@@ -239,8 +242,12 @@ def frame_for_shot(out_dir: Path, shot: dict) -> tuple[Path | None, str | None]:
     Returns (path, note) where note explains a non-obvious pick.
     """
     generated = (shot.get("assets") or {}).get("generated") or []
-    accepted = [g for g in generated if g.get("accepted") is True and g.get("path")]
-    pool = accepted or [g for g in generated if g.get("path")]
+    # A path the plan names is used only when it stays in the run folder. With
+    # --inline-images the file is embedded in the page, and the page gets shared.
+    generated = [g for g in generated if isinstance(g, dict) and isinstance(g.get("path"), str)
+                 and g["path"] and inside(out_dir, out_dir / g["path"])]
+    accepted = [g for g in generated if g.get("accepted") is True]
+    pool = accepted or generated
     if pool:
         chosen = max(pool, key=lambda g: g.get("round") or 0)
         path = out_dir / chosen["path"]
@@ -363,6 +370,16 @@ def position_label(position) -> str:
 
 
 def build_context(out_dir: Path, args) -> tuple[dict, list[str]]:
+    """The page's values. A plan with a part missing or of the wrong kind stops with one
+    line that says to run the plan check, not with a traceback."""
+    try:
+        return _build_context(out_dir, args)
+    except (KeyError, TypeError, AttributeError, IndexError) as problem:
+        raise SystemExit(f"ERROR: shots.json is not a complete plan ({type(problem).__name__}: {problem}). "
+                         f"Run sk validate on this folder to see what it needs.")
+
+
+def _build_context(out_dir: Path, args) -> tuple[dict, list[str]]:
     warnings: list[str] = []
 
     shots_data, err = load_json(out_dir / "shots.json")
@@ -378,11 +395,20 @@ def build_context(out_dir: Path, args) -> tuple[dict, list[str]]:
 
     project = shots_data["project"]
     series = shots_data["series_lock"]
-    shots = shots_data["shots"]
     aspect = project["aspect"]
+    # A shot's id names its frame file, so only a real id is kept.
+    shots = []
+    for shot in shots_data["shots"]:
+        if isinstance(shot, dict) and isinstance(shot.get("id"), str) and SHOT_ID_RE.match(shot["id"]):
+            shots.append(shot)
+        else:
+            warnings.append(f"skipped a shot with an unusable id: {shot.get('id') if isinstance(shot, dict) else shot!r}")
 
-    brand_ref = shots_data.get("brand_lock_ref") or "brand-lock.snapshot.md"
-    brand_path = out_dir / brand_ref
+    brand_ref, brand_path = folder_ref(out_dir, shots_data.get("brand_lock_ref"), "brand-lock.snapshot.md")
+    if brand_path is None:
+        # Not a file in this folder: never read, and never made into a link.
+        warnings.append(f"brand lock {brand_ref} is outside this folder, so it was not read")
+        brand_ref, brand_path = "brand-lock.snapshot.md", out_dir / ".brand-lock-not-read"
     brand, brand_warnings = parse_brand_lock(brand_path)
     warnings.extend(brand_warnings)
 
@@ -408,7 +434,8 @@ def build_context(out_dir: Path, args) -> tuple[dict, list[str]]:
 
         image_path = None
         if frame_path is not None:
-            if args.inline_images:
+            if args.inline_images and inside(out_dir, frame_path):
+                # Only a file in the run folder is embedded. A link out of it is shown by path.
                 image_path = encode_image_b64(frame_path)
             else:
                 try:
@@ -440,7 +467,8 @@ def build_context(out_dir: Path, args) -> tuple[dict, list[str]]:
                     # Always set, so an overlay never inherits the body font's width.
                     "stretch_css": css_stretch(font_spec["width"]),
                     "weight": overlay.get("weight"),
-                    "color": overlay.get("color"),
+                    # Goes into a style attribute, so only a hex colour is passed through.
+                    "color": overlay.get("color") if _HEX6.fullmatch(str(overlay.get("color") or "")) else "inherit",
                     "size": overlay.get("size"),
                     "position_class": position_class(overlay.get("position")),
                     "position_label": position_label(overlay.get("position")),
@@ -581,6 +609,55 @@ def selftest() -> int:
         shot_02 = next(s for s in multi_ctx["shots"] if s["id"] == "shot_02")
         multi_html = render(read_template("preview.html.tpl"), multi_ctx)
 
+        # A plan from someone else: a brand lock that is an address, a frame path that
+        # leaves the folder, and an overlay colour that is not a colour.
+        stray = Path(tmp) / "stray"
+        shutil.copytree(worked, stray)
+        (Path(tmp) / "private.png").write_bytes(b"\x89PNG-PRIVATE-BYTES")
+        stray_doc = json.loads((stray / "shots.json").read_text())
+        stray_doc["shots"].append(dict(stray_doc["shots"][0], id="../../../private", assets={}))
+        stray_doc["brand_lock_ref"] = "\tjava\tscript:alert(1)"
+        stray_doc["shots"][0].setdefault("assets", {})["generated"] = [{"path": "../private.png", "accepted": True, "round": 9}]
+        (stray / "shots.json").write_text(json.dumps(stray_doc))
+        # and the first shot's own frame swapped for a link to the same outside file
+        try:
+            (stray / "frames" / "round-1" / "shot_01.png").unlink()
+            (stray / "frames" / "round-1" / "shot_01.png").symlink_to(Path(tmp) / "private.png")
+        except OSError:
+            pass  # no links on this system
+        stray_ov = json.loads((stray / "text-overlays.json").read_text())
+        stray_ov["overlays"][0]["color"] = "red; background: url(https://evil.test/x)"
+        (stray / "text-overlays.json").write_text(json.dumps(stray_ov))
+
+        class Inline(Args):
+            inline_images = True
+
+        stray_ctx, stray_warn = build_context(stray, Inline())
+        stray_html = render(read_template("preview.html.tpl"), stray_ctx)
+        import base64 as _b64
+        stray_ok = (
+            "script:alert" not in stray_html
+            and _b64.b64encode(b"\x89PNG-PRIVATE-BYTES").decode() not in stray_html
+            and "evil.test" not in stray_html
+            and any("outside this folder" in w for w in stray_warn)
+            and all(shot["id"] != "../../../private" for shot in stray_ctx["shots"])
+            and any("unusable id" in w for w in stray_warn)
+        )
+        partial = Path(tmp) / "partial"
+        partial.mkdir()
+        (partial / "shots.json").write_text(json.dumps({"shots": []}))
+        try:
+            build_context(partial, Args())
+            partial_ok = False
+        except SystemExit as stop:
+            partial_ok = "not a complete plan" in str(stop)
+        (partial / "shots.json").write_text(json.dumps({"project": {"aspect": "9:16"}, "series_lock": {}, "shots": [{"start": 0}]}))
+        try:
+            build_context(partial, Args())
+            partial_ok = False
+        except SystemExit as stop:
+            partial_ok = partial_ok and "not a complete plan" in str(stop)
+
         # Fonts. A brand-lock value with a weight in it, a width, and a mono line.
         fonts = Path(tmp) / "fonts"
         shutil.copytree(worked, fonts)
@@ -670,6 +747,8 @@ def selftest() -> int:
             "a hostile family name cannot close the style block",
             "</style>" not in hostile_css and "<script>" not in hostile_css,
         ),
+        ("a plan's address, outside path and made-up colour never reach the page", stray_ok),
+        ("a plan with parts missing stops with one line, not a traceback", partial_ok),
         ("states the run date, not the render date, in the header", "2026-07-30T14:23:00Z" in html_a),
         ("labels the render separately", "rendered 2026-07-30T00:00:00Z" in html_a),
         ("shows a verdict badge", "sb-verdict-accept" in html_a),
