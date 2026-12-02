@@ -77,7 +77,7 @@ approve. It still takes your taste.
 4. **The count.** Scenes and shots, which to film and which to generate. You say yes.
 5. **Locks.** One approved picture for each person, place and prop.
 6. **Sketches.** Every shot in pencil, drawn from the lock pictures:
-   `sk generate output/ --model flux-3-edit --prompts flux-3 --sketches`.
+   `sk generate output/ --model flux-3-edit --prompts flux --sketches`.
 7. **The check.** Each sketch is held to its shot. Only the misses are made again.
 8. **Frames.** Each frame is made from its approved sketch, on the same lines.
 

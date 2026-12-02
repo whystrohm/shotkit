@@ -16,16 +16,31 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 - **The board shows the sketches.** A sketch stands in for the frame until the frame
   arrives, each card says whether its sketch is to check, to remake or approved, and the
   shot's panel shows every sketch round with what its check said. Once frames exist,
-  the Drawings switch shows each shot as the sketch it was made from. The next step for
+  the Drawings switch shows each shot as its newest sketch. The next step for
   a long piece is now: lock pictures, sketches, the misses remade, the frames.
 - **`sk generate` sends reference pictures.** A prompt's `# refs:` pictures are sent, in
   order, to a model that takes them. Each must be a picture inside the run folder, not
   hidden and not a link out of it; a shot whose pictures cannot all be sent is not sent.
   Before, such a shot was skipped.
 - **`sk generate --sketches`** makes the sketch round.
-- **`# params:` can set any fixed-choice setting a model lists**, such as
-  `resolution=2k`.
+- **`# params:` can set `resolution`**, such as `resolution=2k`, when the model lists
+  that value. No other setting is taken from a prompt file.
 - `flux-3` and `flux-3-edit` in `tools/fal-models.json`.
+
+### Security
+
+- **A download never writes through a planted link.** The temporary file a result is
+  written to first is created new, so a link placed under its name in a shared run
+  folder is not followed. This was true of frames and clips before 3.10 too.
+- **The log is this folder's own file.** `generations.jsonl` that is a link is refused
+  before anything is sent, and it is opened without following links.
+- **Checks are this run's own files.** The board skips a critique that is hidden or a
+  link out of the run folder, for frames as well as sketches.
+- **A round folder that links to another folder in the run is refused,** so a sketch
+  can never be written over a frame.
+- **An open sketch request is never picked up as a frame,** and an older open request
+  stays findable after the update.
+- A sketch approved in an earlier round is not made again unless you add `--replace`.
 
 ### Changed
 

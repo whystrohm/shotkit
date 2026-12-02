@@ -223,6 +223,9 @@ def read_critiques(out_dir: Path, lock_names: dict[str, str] | None = None,
     by_shot: dict[str, list[dict]] = {}
     for round_no, directory in round_dirs(out_dir, kind):
         for path in sorted(directory.glob("*.json")):
+            # A check is this run's own file: not hidden, not a link out of the folder.
+            if not own_file(out_dir, path):
+                continue
             data, err = load_json(path)
             if err or not isinstance(data, dict) or not data.get("shot_id"):
                 continue
@@ -1957,6 +1960,11 @@ def selftest() -> int:
     (own_tmp / "outside-round").mkdir()
     (own_tmp / "outside-round" / "shot_004.png").write_bytes(b"\x89PNGx")
     (long_sk / "sketches" / "round-3").symlink_to(own_tmp / "outside-round")
+    # a check that is hidden, or a link out of the folder, is not this run's check
+    (long_sk / "critiques" / "sketches" / "round-1" / ".planted.critique.json").write_text(json.dumps({
+        "shot_id": "shot_005", "round": 1, "verdict": "REVISE", "issues": [{"note": "HIDDEN-NOTE"}]}))
+    (own_tmp / "outside-check.json").write_text(json.dumps({"shot_id": "shot_006", "round": 1, "verdict": "REVISE", "issues": [{"note": "OUTSIDE-NOTE"}]}))
+    (long_sk / "critiques" / "sketches" / "round-1" / "shot_006b.critique.json").symlink_to(own_tmp / "outside-check.json")
     sk_linked, _ = build(long_sk, rendered_at=pinned)
     sk_linked_by = {s_["id"]: s_ for s_ in sk_linked["shots"]}
     (long_dir / "frames" / "round-1").mkdir(parents=True)
@@ -2134,6 +2142,9 @@ def selftest() -> int:
          {"sketches/round-1/shot_001.png", "sketches/round-2/shot_002.png", "critiques/sketches/round-2/shot_002.critique.json"} <= sk_approved_files),
         ("a sketch that is a link out of the run folder is not this run's sketch", sk_linked_by["shot_003"]["sketches"] == []),
         ("a sketch round folder that is a link out of the run folder is not read", [k["round"] for k in sk_linked_by["shot_004"]["sketches"]] == [1]),
+        ("a hidden check, or one that links out of the folder, is not read",
+         "HIDDEN-NOTE" not in json.dumps(sk_linked) and "OUTSIDE-NOTE" not in json.dumps(sk_linked)
+         and sk_linked_by["shot_005"]["sketch_status"] == "accept" and sk_linked_by["shot_006"]["sketch_status"] == "accept"),
         ("with the masters made, the rest of the shots come next", long_mastered["next"]["title"] == "Make the rest of the shots"),
         ("with every generated shot made, the check takes over", long_made["next"]["title"] == "Check the frames"),
         ("a brand lock outside the run folder is never read, and the board says so",

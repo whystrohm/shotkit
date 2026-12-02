@@ -53,6 +53,7 @@ import math
 import os
 import re
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -83,6 +84,9 @@ MIME_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "vide
 EXT_MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp"}
 
 # The names fal models use for the picture a video starts from, most common first.
+# The settings a prompt file's `# params:` line may set beyond the seed and the negative
+# prompt. Each must also be a value the model lists.
+PARAMS_FROM_PROMPT = ("resolution",)
 # The inputs an image model takes its reference pictures on, most models first.
 REF_KEYS = ("image_urls", "reference_image_urls", "input_image_urls")
 START_IMAGE_KEYS = ("start_image_url", "image_url", "first_frame_url", "first_frame_image", "image")
@@ -258,13 +262,15 @@ def build_input(schema: dict, prompt: str, aspect: str, params: dict, frame: Pat
         body["seed"] = int(params["seed"])
     if "negative_prompt" in props and params.get("negative_prompt"):
         body["negative_prompt"] = params["negative_prompt"]
-    # Any other setting the prompt's params line names is sent when the model lists it
-    # with a fixed set of values and the value is one of them, such as resolution=2k.
-    for name, value in params.items():
-        if name in body or name in ("prompt", "seed", "negative_prompt"):
+    # A prompt file can come from someone else's run folder, so only the settings named
+    # in PARAMS_FROM_PROMPT pass, and only with a value the model itself lists. Nothing
+    # that turns a safety check down or adds pictures to the bill gets through here.
+    for name in PARAMS_FROM_PROMPT:
+        if name in body or name not in props or name not in params:
             continue
-        if name in props and value in [str(v) for v in enum_of(props[name])]:
-            body[name] = value
+        allowed = {str(v): v for v in enum_of(props[name])}
+        if params[name] in allowed:
+            body[name] = allowed[params[name]]
 
     start_key = next((k for k in START_IMAGE_KEYS if k in props), None)
     if start_key:
@@ -423,9 +429,16 @@ def download(url: str, dest_stem: Path, kind: str) -> Path:
             dest.parent.mkdir(parents=True, exist_ok=True)
             # Written beside the frame and moved into place, so a cut-off run never leaves
             # half a picture where the board looks. A link at the frame's place is replaced.
-            part = dest.with_name(dest.name + ".part")
-            part.write_bytes(data)
-            os.replace(part, dest)
+            # The temporary file is made new (O_EXCL), so a link planted under its name in
+            # a shared run folder is never followed.
+            fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix="." + dest.name + ".", suffix=".part")
+            try:
+                with os.fdopen(fd, "wb") as fh:
+                    fh.write(data)
+                os.replace(tmp, dest)
+            except BaseException:
+                Path(tmp).unlink(missing_ok=True)
+                raise
             return dest
         except Stop:
             raise
@@ -516,6 +529,17 @@ def bridge_frame(out_dir: Path, shot_id: str, last: bool) -> Path | None:
     return newest_frame(out_dir, shot_id)
 
 
+def accepted_earlier(out_dir: Path, reviews: str, shot_id: str, round_no: int) -> bool:
+    """Whether a check in an earlier round accepted this shot."""
+    for n, directory in round_dirs(out_dir, reviews):
+        path = directory / f"{shot_id}.critique.json"
+        if n < round_no and own_file(out_dir, path):
+            data, err = load_json(path)
+            if not err and isinstance(data, dict) and str(data.get("verdict") or "").upper() == "ACCEPT":
+                return True
+    return False
+
+
 def resolve_refs(out_dir: Path, refs: list[str]) -> tuple[list[Path], str | None]:
     """The reference pictures a prompt names, as files of this run, or the reason one is not.
 
@@ -592,10 +616,19 @@ def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | N
         if (round_dir.exists() and not inside(out_dir, round_dir / "x")) or (not round_dir.exists() and not inside(out_dir, out_dir / kind / "x")):
             skipped.append((shot_id, f"{kind}/round-{round_no} is a link out of this folder. Keep it in the run folder"))
             continue
+        # A link inside the folder is refused too: sketches/round-1 pointing at
+        # frames/round-1 would write a sketch over a frame, past that frame's review.
+        home = out_dir.resolve() / kind
+        if (round_dir.exists() and round_dir.resolve() != home / f"round-{round_no}") or ((out_dir / kind).exists() and (out_dir / kind).resolve() != home):
+            skipped.append((shot_id, f"{kind}/round-{round_no} is a link to another folder. Keep it a plain folder"))
+            continue
         if have and not inside(out_dir, have):
             skipped.append((shot_id, f"{have.relative_to(out_dir)} is a link out of this folder, and is left as it is"))
             continue
         reviewed = (out_dir / reviews / f"round-{round_no}" / f"{shot_id}.critique.json").exists()
+        if sketches and not replace and accepted_earlier(out_dir, reviews, shot_id, round_no):
+            skipped.append((shot_id, "its sketch is approved in an earlier round. Add --replace to make it again"))
+            continue
         if have and not video and reviewed:
             skipped.append((shot_id, f"round {round_no} {'sketch' if sketches else 'frame'} is reviewed and stays as it is"))
             continue
@@ -668,7 +701,7 @@ def describe(job: dict) -> str:
 
 def pending_requests(log_path: Path) -> dict[tuple, dict]:
     """
-    Requests that were sent and never saved, by (shot, round, model, input hash).
+    Requests that were sent and never saved, by (kind, shot, round, model, input hash).
 
     A request is open from its `submitted` line until a `saved` line, a `failed` line
     that says fal ended it, or an `abandoned` line written by --resend. Sending an open
@@ -685,7 +718,9 @@ def pending_requests(log_path: Path) -> dict[tuple, dict]:
             continue
         if not isinstance(entry, dict):
             continue
-        slot = (entry.get("shot"), entry.get("round"), entry.get("model"), entry.get("input_sha256"))
+        # Lines written before sketches existed carry no kind. They were frames or clips,
+        # so they stay findable by a frame or clip run and never by a sketch run.
+        slot = (entry.get("kind") or "media", entry.get("shot"), entry.get("round"), entry.get("model"), entry.get("input_sha256"))
         event = entry.get("event")
         if event == "submitted" and entry.get("request_id") and entry.get("input_sha256"):
             pending[slot] = entry
@@ -693,6 +728,12 @@ def pending_requests(log_path: Path) -> dict[tuple, dict]:
             continue
         elif event in ("saved", "failed", "abandoned"):
             pending.pop(slot, None)
+            # A frame or clip closes the same request written before lines had a kind,
+            # and an old line with no kind closes a frame or clip written after.
+            rest = slot[1:]
+            if slot[0] in ("media", "frames", "clips"):
+                for kind in ("media", "frames", "clips"):
+                    pending.pop((kind,) + rest, None)
     return pending
 
 
@@ -701,9 +742,12 @@ def execute(out_dir: Path, the_plan: dict, key: str, workers: int, resend: bool 
     lock = threading.Lock()
     # The log is opened before anything is sent. A request whose id cannot be written
     # down is a request that cannot be picked up, so no log means no run.
+    if log_path.is_symlink() or (log_path.exists() and not own_file(out_dir, log_path)):
+        raise Stop(f"{log_path.name} is a link or not a plain file in this folder. Nothing was sent.")
     try:
         ends_clean = not log_path.is_file() or log_path.stat().st_size == 0 or log_path.read_bytes()[-1:] == b"\n"
-        handle = log_path.open("a", encoding="utf-8")
+        fd = os.open(log_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o644)
+        handle = os.fdopen(fd, "a", encoding="utf-8")
     except OSError as err:
         raise Stop(f"cannot write {log_path.name} in this folder ({err.strerror or err}). Nothing was sent.") from None
     try:
@@ -743,7 +787,10 @@ def execute(out_dir: Path, the_plan: dict, key: str, workers: int, resend: bool 
 
         try:
             result = None
-            earlier = pending.get((base["shot"], base["round"], base["model"], base["input_sha256"]))
+            key_of = (base["shot"], base["round"], base["model"], base["input_sha256"])
+            earlier = pending.get((base["kind"],) + key_of)
+            if earlier is None and base["kind"] != "sketches":
+                earlier = pending.get(("media",) + key_of)
             if earlier and resend:
                 # The user gave this request up. It is written down, then the shot is sent again.
                 log({**base, "at": iso_instant(), "event": "abandoned", "request_id": earlier["request_id"]})
@@ -865,6 +912,8 @@ def selftest() -> int:
                         props["image_urls"] = {"type": "array", "maxItems": 2}
                         required = ["prompt", "image_urls"]
                         props["resolution"] = {"type": "string", "enum": ["1k", "2k"]}
+                        props["safety_tolerance"] = {"type": "string", "enum": ["1", "2", "6"]}
+                        props["quality"] = {"type": "string", "enum": ["low", "high"]}
                 self.reply({"components": {"schemas": {"XInput": {"properties": props, "required": required}}}})
             elif self.path == "/moved":
                 self.send_response(302)
@@ -979,6 +1028,10 @@ def selftest() -> int:
             checks.append(("a setting the params line names is sent when the model lists that value",
                            sized.get("resolution") == "2k" and "resolution" not in unsized
                            and unsized["prompt"] != "other"))
+            first.write_text(first.read_text().replace("resolution=8k, prompt=other", "resolution=2k, safety_tolerance=6, quality=high"))
+            loosened = plan(needs, "test/edit", "flux", {"shot_01"}, replace=False)["jobs"][0]["input"]
+            checks.append(("a prompt file cannot turn a safety setting down or pick a dearer tier",
+                           loosened.get("resolution") == "2k" and "safety_tolerance" not in loosened and "quality" not in loosened))
 
             def refused(ref: str) -> str | None:
                 first.write_text(re.sub(r"(?m)^# refs: .*$", "# refs: " + ref, first.read_text(), count=1))
@@ -993,6 +1046,10 @@ def selftest() -> int:
             checks.append(("a picture outside the run folder is never sent", bool(refused("../outside.png"))))
             checks.append(("an absolute path is never sent", bool(refused(str(outside_pic)))))
             checks.append(("a hidden file is never sent", bool(refused(".env"))))
+            (needs / ".secret.png").write_bytes(png)
+            (needs / "locks" / "plain.png").symlink_to(needs / ".secret.png")
+            checks.append(("a hidden picture is never sent", bool(refused(".secret.png"))))
+            checks.append(("a link in the folder to a hidden picture is never sent", bool(refused("locks/plain.png"))))
             checks.append(("a link out of the run folder is never sent", bool(refused("locks/out.png"))))
             checks.append(("a file that is not a picture is never sent", "not a picture" in (refused("locks/notes.txt") or "")))
             checks.append(("a missing picture holds the shot back", bool(refused("locks/nobody.png"))))
@@ -1031,6 +1088,24 @@ def selftest() -> int:
             except Stop as err:
                 no_clip = str(err)
             checks.append(("a video model cannot make sketches", bool(no_clip) and "picture" in no_clip))
+            # an approved sketch is not made again in a later round without --replace
+            (sk / "prompts" / "sketches" / "round-2").mkdir()
+            (sk / "prompts" / "sketches" / "round-2" / "flux.txt").write_text("# shot_01\nA rough pencil sketch, again.\n")
+            later = plan(sk, "test/image", "flux", None, replace=False, sketches=True)
+            forced_later = plan(sk, "test/image", "flux", None, replace=True, sketches=True)
+            checks.append(("a sketch approved in an earlier round is not made again without --replace",
+                           not later["jobs"] and any("approved in an earlier round" in why for _, why in later["skipped"])
+                           and [j["shot"] for j in forced_later["jobs"]] == ["shot_01"]))
+            # a sketch round folder that links to another folder inside the run is refused
+            shutil.rmtree(sk / "prompts" / "sketches" / "round-2")
+            shutil.rmtree(sk / "critiques" / "sketches")
+            shutil.rmtree(sk / "sketches")
+            (sk / "sketches").mkdir()
+            (sk / "frames" / "round-1").mkdir(parents=True, exist_ok=True)
+            (sk / "sketches" / "round-1").symlink_to(sk / "frames" / "round-1")
+            crossed = plan(sk, "test/image", "flux", None, replace=True, sketches=True)
+            checks.append(("a sketch round folder that links to the frames is never written to",
+                           not crossed["jobs"] and any("link to another folder" in why for _, why in crossed["skipped"])))
 
             bad = None
             try:
@@ -1184,6 +1259,36 @@ def selftest() -> int:
                            execute(other, other_plan, "test-key", workers=1) == 0 and len(seen) == posts + 1
                            and not any(e["event"] == "resumed" for e in events(other))))
 
+            # a link planted where the download is written first is never followed
+            planted, planted_plan = clean_run("planted")
+            victim = Path(tmp) / "victim.txt"
+            victim.write_text("KEEP\n")
+            (planted / "frames" / "round-1").mkdir(parents=True)
+            for ext in ("png", "jpg", "webp"):
+                (planted / "frames" / "round-1" / f"shot_01.{ext}.part").symlink_to(victim)
+            planted_ok = execute(planted, planted_plan, "test-key", workers=1) == 0
+            checks.append(("a link planted at the download's temporary name is never written through",
+                           planted_ok and victim.read_bytes() == b"KEEP\n" and (planted / "frames/round-1/shot_01.png").read_bytes() == png))
+            # an open sketch request is never picked up and saved as a frame
+            crossed_kind, crossed_plan = clean_run("crossed-kind")
+            open_request(crossed_kind, crossed_plan, "req-sketch", kind="sketches")
+            posts = len(seen)
+            checks.append(("an open sketch request is never picked up as a frame",
+                           execute(crossed_kind, crossed_plan, "test-key", workers=1) == 0 and len(seen) == posts + 1
+                           and not any(e["event"] == "resumed" for e in events(crossed_kind))))
+            # a log that is a link out of the folder is refused before anything is sent
+            linked_log, linked_log_plan = clean_run("linked-log")
+            outside_log = Path(tmp) / "outside-log.txt"
+            outside_log.write_text("KEEP\n")
+            (linked_log / "generations.jsonl").symlink_to(outside_log)
+            posts = len(seen)
+            refused_log = None
+            try:
+                execute(linked_log, linked_log_plan, "test-key", workers=1)
+            except Stop as err:
+                refused_log = str(err)
+            checks.append(("a log that is a link is refused and nothing is sent",
+                           bool(refused_log) and len(seen) == posts and outside_log.read_text() == "KEEP\n"))
             # an open request is never let go on its own, however many runs fail to bring it back
             stuck, stuck_plan = clean_run("stuck")
             open_request(stuck, stuck_plan, "req-stuck", failures=9)

@@ -76,8 +76,10 @@ Image 1 is a pencil storyboard sketch. Turn it into a photograph...
 ```
 
 Each picture must be a file in the run folder. A shot whose pictures cannot all be
-sent is not sent at all. `# params:` can also name any setting the model lists with a
-fixed set of values, such as `resolution=2k`.
+sent is not sent at all. Besides the seed and the negative prompt, `# params:` can set
+`resolution`, when the model lists that value. Nothing else on that line is sent: a prompt
+file can come from someone else's run, so it cannot turn a safety setting down or pick a
+dearer tier.
 
 ### Sketches
 

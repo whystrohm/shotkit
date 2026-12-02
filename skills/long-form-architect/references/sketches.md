@@ -19,8 +19,10 @@ output/
   prompts/round-N/<generator>.txt           the frame prompts, each naming its sketch
 ```
 
-A sketch round is made with `sk generate output/ --model flux-3-edit --prompts flux-3
---sketches`. A frame round is the same command without `--sketches`.
+A sketch round is made with `sk generate output/ --model flux-3-edit --prompts flux
+--sketches`, from `prompts/sketches/round-N/flux.txt`. A frame round is the same command
+without `--sketches`, from `prompts/round-N/flux.txt`. Critiques name the generator
+`flux`.
 
 ## The sketch prompt
 
@@ -85,7 +87,8 @@ one prompt, so the next round and the next piece do not repeat it.
 ## Remaking the misses
 
 Write the revised prompts of the misses only into `prompts/sketches/round-N+1/` and run
-the sketch command again. A sketch with an ACCEPT is never made again.
+the sketch command again. A sketch approved in any round is not made again unless you
+add `--replace`.
 
 ## The frame from the sketch
 

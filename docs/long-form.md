@@ -157,11 +157,11 @@ the whole piece as sketches before a single frame is made.
 - On the board, a sketch stands in for the frame until the frame arrives. Each card
   says whether its sketch is to check, to remake or approved. The shot's panel shows
   every sketch round with what its check said. Once frames exist, the Drawings switch
-  shows each shot as the sketch it was made from.
+  shows each shot as its newest sketch.
 
 ```
-sk generate output/ --model flux-3-edit --prompts flux-3 --sketches   # the sketches
-sk generate output/ --model flux-3-edit --prompts flux-3              # the frames
+sk generate output/ --model flux-3-edit --prompts flux --sketches   # the sketches
+sk generate output/ --model flux-3-edit --prompts flux              # the frames
 ```
 
 Files: `prompts/sketches/round-N/`, `sketches/round-N/`, `critiques/sketches/round-N/`.
@@ -222,6 +222,7 @@ These are planned and not built.
 - Adapters written for long-form work, generator by generator.
 - The cut: clip order, music timing and an edit list for a long piece.
 - `generate.py` does not read `prompts/locks/`. Lock pictures are made outside it.
+- `sk validate` does not check `prompts/sketches/` or `critiques/sketches/` yet.
 - A shot list sorted for the shoot. The export is in the order of the cut.
 - The board's Markdown copy for a long piece. It leaves out scenes, locks and
   `compared_to`.
