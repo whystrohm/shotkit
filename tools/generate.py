@@ -87,6 +87,9 @@ EXT_MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp
 # The settings a prompt file's `# params:` line may set beyond the seed and the negative
 # prompt. Each must also be a value the model lists.
 PARAMS_FROM_PROMPT = ("resolution",)
+# A saved result gets the same permissions any new file in the folder would get.
+_UMASK = os.umask(0)
+os.umask(_UMASK)
 # The inputs an image model takes its reference pictures on, most models first.
 REF_KEYS = ("image_urls", "reference_image_urls", "input_image_urls")
 START_IMAGE_KEYS = ("start_image_url", "image_url", "first_frame_url", "first_frame_image", "image")
@@ -433,6 +436,7 @@ def download(url: str, dest_stem: Path, kind: str) -> Path:
             # a shared run folder is never followed.
             fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix="." + dest.name + ".", suffix=".part")
             try:
+                os.fchmod(fd, 0o666 & ~_UMASK)
                 with os.fdopen(fd, "wb") as fh:
                     fh.write(data)
                 os.replace(tmp, dest)
@@ -1267,6 +1271,8 @@ def selftest() -> int:
             for ext in ("png", "jpg", "webp"):
                 (planted / "frames" / "round-1" / f"shot_01.{ext}.part").symlink_to(victim)
             planted_ok = execute(planted, planted_plan, "test-key", workers=1) == 0
+            checks.append(("a saved result is readable like any other file in the folder",
+                           (planted / "frames/round-1/shot_01.png").stat().st_mode & 0o777 == 0o666 & ~_UMASK))
             checks.append(("a link planted at the download's temporary name is never written through",
                            planted_ok and victim.read_bytes() == b"KEEP\n" and (planted / "frames/round-1/shot_01.png").read_bytes() == png))
             # an open sketch request is never picked up and saved as a frame

@@ -7,8 +7,8 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 ## [3.10.0] - 2026-12-01
 
 Sketch first: a long piece is sketched in pencil, shot by shot, before any frame is made,
-and `sk generate` now sends a prompt's reference pictures. Nothing in a 3.9.2 run changes:
-a run with no sketches keeps the order it had.
+and `sk generate` now sends a prompt's reference pictures. A 3.9.2 run folder works as it
+is. What behaves differently is listed under Changed and Security.
 
 ### Added
 
@@ -50,6 +50,11 @@ a run with no sketches keeps the order it had.
 
 ### Changed
 
+- A frame prompt with a `# refs:` line is now sent with its pictures to a model that takes
+  them. Before, such a shot was held back.
+- A `resolution` on a prompt's `# params:` line is now sent.
+- A `frames`, `clips` or `sketches` round folder that links to another folder inside the
+  run is now refused, as one that links out of the run already was.
 - A long piece's next step after the lock pictures is "Sketch every shot". The board
   offers to skip it, and a piece that already has frames and no sketches keeps the old
   order: scene masters, then the rest.
