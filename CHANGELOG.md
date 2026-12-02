@@ -4,6 +4,12 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [3.10.0] - 2026-12-01
+
+Sketch first: a long piece is sketched in pencil, shot by shot, before any frame is made,
+and `sk generate` now sends a prompt's reference pictures. Nothing in a 3.9.2 run changes:
+a run with no sketches keeps the order it had.
+
 ### Added
 
 - **Sketch first.** After the lock pictures, every shot of a long piece is sketched in
