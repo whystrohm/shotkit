@@ -93,7 +93,10 @@ scanned and placed as the run's own media. Cut and sound by WhyStrohm.
 
 <p align="center"><a href="https://whystrohm.com/films/the-tools-change"><img src="docs/images/the-tools-change.jpg" alt="The Tools Change: hand stencils on a cave wall, in copper, with the title" width="100%"></a></p>
 
+<p align="center"><a href="https://whystrohm.com/films/the-tools-change#made"><img src="docs/images/the-tools-change-run.webp" alt="The real Shotkit run behind The Tools Change: the Drawings switch turns every shot on the board into its pencil sketch, then a sketch beside the frame made from it." width="100%"></a></p>
+
 [Watch the film](https://whystrohm.com/films/the-tools-change) (contains flashing images) ·
+[Watch the run in Shotkit, 38 seconds](https://whystrohm.com/films/the-tools-change#made) ·
 [How it was made](https://whystrohm.com/films/the-tools-change#made) ·
 [The full breakdown, step by step](https://whystrohm.com/blog/how-to-make-a-company-overview-video)
 
