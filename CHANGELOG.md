@@ -4,6 +4,61 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [3.10.0] - 2026-12-01
+
+Sketch first: a long piece is sketched in pencil, shot by shot, before any frame is made,
+and `sk generate` now sends a prompt's reference pictures. A 3.9.2 run folder works as it
+is. What behaves differently is listed under Changed and Security.
+
+### Added
+
+- **Sketch first.** After the lock pictures, every shot of a long piece is sketched in
+  pencil, with the lock pictures as references, so the same faces and places hold from
+  panel to panel. Each sketch is checked, only the misses are remade, and each frame is
+  then made from its approved sketch. Files: `prompts/sketches/round-N/`,
+  `sketches/round-N/`, `critiques/sketches/round-N/`. Rules for the sketch prompt and
+  its check: `skills/long-form-architect/references/sketches.md`. Tested on one 14-shot
+  piece.
+- **The board shows the sketches.** A sketch stands in for the frame until the frame
+  arrives, each card says whether its sketch is to check, to remake or approved, and the
+  shot's panel shows every sketch round with what its check said. Once frames exist,
+  the Drawings switch shows each shot as its newest sketch. The next step for
+  a long piece is now: lock pictures, sketches, the misses remade, the frames.
+- **`sk generate` sends reference pictures.** A prompt's `# refs:` pictures are sent, in
+  order, to a model that takes them. Each must be a picture inside the run folder, not
+  hidden and not a link out of it; a shot whose pictures cannot all be sent is not sent.
+  Before, such a shot was skipped.
+- **`sk generate --sketches`** makes the sketch round.
+- **`# params:` can set `resolution`**, such as `resolution=2k`, when the model lists
+  that value. No other setting is taken from a prompt file.
+- `flux-3` and `flux-3-edit` in `tools/fal-models.json`.
+
+### Security
+
+- **A download never writes through a planted link.** The temporary file a result is
+  written to first is created new, so a link placed under its name in a shared run
+  folder is not followed. This was true of frames and clips before 3.10 too.
+- **The log is this folder's own file.** `generations.jsonl` that is a link is refused
+  before anything is sent, and it is opened without following links.
+- **Checks are this run's own files.** The board skips a critique that is hidden or a
+  link out of the run folder, for frames as well as sketches.
+- **A round folder that links to another folder in the run is refused,** so a sketch
+  can never be written over a frame.
+- **An open sketch request is never picked up as a frame,** and an older open request
+  stays findable after the update.
+- A sketch approved in an earlier round is not made again unless you add `--replace`.
+
+### Changed
+
+- A frame prompt with a `# refs:` line is now sent with its pictures to a model that takes
+  them. Before, such a shot was held back.
+- A `resolution` on a prompt's `# params:` line is now sent.
+- A `frames`, `clips` or `sketches` round folder that links to another folder inside the
+  run is now refused, as one that links out of the run already was.
+- A long piece's next step after the lock pictures is "Sketch every shot". The board
+  offers to skip it, and a piece that already has frames and no sketches keeps the old
+  order: scene masters, then the rest.
+
 ## [3.9.2] - 2026-12-01
 
 A security and safety pass over the tools, after an audit of 3.9.0 and two independent

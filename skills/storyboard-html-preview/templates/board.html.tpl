@@ -244,6 +244,15 @@ body[data-safe="on"] .safe, body[data-safe-peek] .frame[data-moving] .safe { dis
 .field[data-pos="left-third"] { background: linear-gradient(90deg, rgba(var(--f), .5), rgba(var(--f), .2) 34%, transparent 58%); }
 .field[data-pos="right-third"] { background: linear-gradient(270deg, rgba(var(--f), .5), rgba(var(--f), .2) 34%, transparent 58%); }
 .frame > .draw { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .35s; }
+.frame[data-sketch] { background: #F4F2EC; }
+.frame > img.draw { background: #F4F2EC; }
+.skr { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
+.skr > .lab { grid-column: 1 / -1; }
+.skr figure { margin: 0; }
+.skr img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; border-radius: 4px; background: #F4F2EC; }
+.skr figure[data-v="REVISE"] img, .skr figure[data-v="REJECT"] img { outline: 2px solid var(--revise); outline-offset: -2px; }
+.skr figcaption { font: 400 12px/1.4 var(--sans, inherit); opacity: .8; margin-top: 6px; }
+.skr figcaption b { display: block; font: 600 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; margin-bottom: 4px; }
 body[data-draw="on"] .frame > .draw { opacity: 1; }
 body[data-draw="on"] .frame > .draw ~ .field, body[data-draw="on"] .frame > .draw ~ .ovg { opacity: 0; }
 .scenebar { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px var(--gut) 0; }
@@ -599,10 +608,14 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     opts = opts || {};
     var box = el("div", { class: "frame", "data-tall": ratio < 0.8 ? true : null });
     var clip = !f && s.clips && s.clips.length ? s.clips[s.clips.length - 1] : null;
+    var sk = s.sketches && s.sketches.length ? s.sketches[s.sketches.length - 1] : null;
     if (f) {
       box.appendChild(el("img", { src: f.src, alt: s.id + ", " + s.beat + ", round " + f.round, loading: opts.eager ? "eager" : "lazy", decoding: "async" }));
-      if (s.drawing && typeof ShotSketch !== "undefined") { var dr = sketchNode(s.drawing); dr.classList.add("draw"); box.appendChild(dr); }
+      if (sk) box.appendChild(el("img", { class: "draw", src: sk.src, alt: s.id + ", sketch, round " + sk.round, loading: "lazy", decoding: "async" }));
+      else if (s.drawing && typeof ShotSketch !== "undefined") { var dr = sketchNode(s.drawing); dr.classList.add("draw"); box.appendChild(dr); }
     }
+    // A generated sketch stands in for the frame until the frame is made from it.
+    else if (sk && !(s.clips && s.clips.length)) { box.setAttribute("data-sketch", ""); box.appendChild(el("img", { src: sk.src, alt: s.id + ", sketch, round " + sk.round, loading: opts.eager ? "eager" : "lazy", decoding: "async" })); }
     else if (s.sketch && typeof ShotSketch !== "undefined") { box.setAttribute("data-empty", ""); box.appendChild(sketchNode(s.sketch)); }
     else { box.setAttribute("data-empty", ""); box.appendChild(el("div", { class: "ph" }, el("b", { text: s.n }), el("span", { text: [s.framing, s.angle, s.motion].filter(Boolean).join(" · ") }))); }
     // A clip with no still of its own shows its first picture.
@@ -709,6 +722,15 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
     var q = s.source.quote;
     if (s.optional && !s.frames.length && !(s.clips && s.clips.length)) return el("span", { class: "tag tag--r", title: s.source.why || "", text: q && q.usd != null ? "Not run · quoted $" + q.usd.toFixed(2) : "Not run" });
     return el("span", { class: "tag tag--r", title: s.source.why || "A gap to fill with a generator", text: s.source.start && s.source.end ? "Bridge" : s.frames.length ? "Made" : "To make" });
+  }
+  // Where the shot's sketch stands, while the sketch is what the card shows.
+  var SKETCH = { check: ["Sketch \u00b7 to check", "var(--check)"], revise: ["Sketch \u00b7 remake", "var(--revise)"], accept: ["Sketch \u00b7 approved", "var(--accept)"] };
+  function sketchTag(s) {
+    if (!s.sketch_status || s.frames.length) return null;
+    var k = SKETCH[s.sketch_status], r = s.sketches[s.sketches.length - 1].round;
+    var last = (s.sketch_reviews || []).filter(function (c) { return c.round === r; }).pop();
+    var why = last && last.issues && last.issues.length ? last.issues.map(function (i) { return i.note; }).filter(Boolean).join(" ") : "";
+    return el("span", { class: "tag", style: "--c:" + k[1], title: why || ("Sketch round " + r) }, el("i"), k[0] + (r > 1 ? " \u00b7 R" + r : ""));
   }
   function flagTags(s) {
     return (s.flags || []).filter(function (f) { return f.level === "weak"; }).map(function (f) {
@@ -980,7 +1002,7 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
       var on = textSw.getAttribute("aria-pressed") !== "true"; textSw.setAttribute("aria-pressed", String(on)); document.body.setAttribute("data-text", on ? "on" : "off"); } }, el("i"), "Text on frames");
     var safeSw = el("button", { class: "sw", type: "button", "aria-pressed": "false", title: ratio < 0.8 ? "The parts of a vertical video an app covers with its own buttons" : "The margin a title should stay inside", onclick: function () {
       var on = safeSw.getAttribute("aria-pressed") !== "true"; safeSw.setAttribute("aria-pressed", String(on)); document.body.setAttribute("data-safe", on ? "on" : "off"); } }, el("i"), "Safe zones");
-    var drawSw = D.shots.some(function (s) { return s.drawing; }) ? el("button", { class: "sw", type: "button", "aria-pressed": "false", title: "Show each shot as the drawing it was planned as", onclick: function () {
+    var drawSw = D.shots.some(function (s) { return s.drawing || (s.sketches && s.sketches.length && s.frames.length); }) ? el("button", { class: "sw", type: "button", "aria-pressed": "false", title: "Show each shot as the sketch it was made from", onclick: function () {
       var on = drawSw.getAttribute("aria-pressed") !== "true"; drawSw.setAttribute("aria-pressed", String(on)); document.body.setAttribute("data-draw", on ? "on" : "off"); } }, el("i"), "Drawings") : null;
     app.appendChild(el("div", { class: "tools" }, el("h2", { text: "Shots" }), chips, el("div", { class: "sws" }, drawSw, safeSw, textSw)));
     if ((D.scenes || []).length > 1) app.appendChild(el("nav", { class: "scenebar", "aria-label": "Scenes" }, D.scenes.map(function (sc) {
@@ -1002,7 +1024,7 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
         el("div", { class: "card__state" }, el("span", { class: "tag", style: "--c:" + STATUS[s.status].color }, el("i"), STATUS[s.status].label),
           s.frames.length > 1 ? el("span", { class: "tag tag--r", title: "Round " + s.frames[s.frames.length - 1].round, text: "R" + s.frames[s.frames.length - 1].round }) : null,
           s.clips && s.clips.length ? el("span", { class: "tag tag--r", title: "This shot has a clip", text: "Clip" }) : null,
-          srcTag(s), flagTags(s)),
+          sketchTag(s), srcTag(s), flagTags(s)),
         el("div", { class: "card__meta" }, el("b", { text: s.n }), el("span", { text: s.beat || "" }), el("time", { text: s.end > s.start ? fmt(s.start) + " to " + fmt(s.end) + "s" : "not in the cut" })),
         s.setup || s.lens_mm ? el("div", { class: "card__cam", text: [s.setup, s.framing, s.lens_mm ? s.lens_mm + " mm" : null].filter(Boolean).join(" · ") }) : null,
         s.source && s.source.type === "own" && s.source.why ? el("div", { class: "card__why", text: s.source.why }) : el("div", { class: "card__sub", text: s.subject || "" }),
@@ -1176,6 +1198,18 @@ html[data-still="text"] .frame img, html[data-still="text"] .field, html[data-st
         rounds.appendChild(b);
       });
       pv.appendChild(rounds);
+    }
+    // Every sketch round of the shot, newest last, each with what its check said.
+    if (s.sketches && s.sketches.length) {
+      var skr = el("div", { class: "skr" }, el("span", { class: "lab", text: "Sketches" }));
+      s.sketches.forEach(function (k) {
+        var rv = (s.sketch_reviews || []).filter(function (c) { return c.round === k.round; }).pop();
+        var note = rv && rv.issues.length ? rv.issues.map(function (x) { return x.note; }).filter(Boolean).join(" ") : rv && rv.verdict === "ACCEPT" ? "Approved." : rv ? "" : "Not checked yet.";
+        skr.appendChild(el("figure", { "data-v": rv ? rv.verdict : "" },
+          el("img", { src: k.src, alt: s.id + ", sketch, round " + k.round, loading: "lazy", decoding: "async" }),
+          el("figcaption", null, el("b", { text: "R" + k.round + (rv ? " \u00b7 " + (rv.verdict === "ACCEPT" ? "Approved" : "Remake") : "") }), note)));
+      });
+      pv.appendChild(skr);
     }
     if (s.status === "frame" || s.status === "revise" || s.status === "plan") {
       var cp = currentPrompt(s), round = cp ? Math.max.apply(null, Object.keys(s.prompts).map(function (g) { return s.prompts[g][s.prompts[g].length - 1].round; })) : Math.max(1, D.rounds);

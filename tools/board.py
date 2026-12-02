@@ -216,11 +216,16 @@ def read_compared(out_dir: Path, data: dict, lock_names: dict[str, str]) -> list
     return out
 
 
-def read_critiques(out_dir: Path, lock_names: dict[str, str] | None = None) -> dict[str, list[dict]]:
-    """Every critique per shot, oldest round first."""
+def read_critiques(out_dir: Path, lock_names: dict[str, str] | None = None,
+                   kind: str = "critiques") -> dict[str, list[dict]]:
+    """Every critique per shot, oldest round first. kind "critiques/sketches" reads the
+    reviews of the sketches, which sit apart from the reviews of the frames."""
     by_shot: dict[str, list[dict]] = {}
-    for round_no, directory in round_dirs(out_dir, "critiques"):
+    for round_no, directory in round_dirs(out_dir, kind):
         for path in sorted(directory.glob("*.json")):
+            # A check is this run's own file: not hidden, not a link out of the folder.
+            if not own_file(out_dir, path):
+                continue
             data, err = load_json(path)
             if err or not isinstance(data, dict) or not data.get("shot_id"):
                 continue
@@ -284,6 +289,18 @@ def read_frames(out_dir: Path, shot_id: str, inline: bool) -> list[dict]:
                 frames.append(frame_entry(out_dir, path, 1, inline))
                 break
     return frames
+
+
+def read_sketches(out_dir: Path, shot_id: str, inline: bool) -> list[dict]:
+    """Every generated sketch of a shot, oldest round first: sketches/round-N/<shot>.<ext>."""
+    found: list[dict] = []
+    for round_no, directory in round_dirs(out_dir, "sketches"):
+        for ext in IMAGE_EXTS:
+            path = directory / f"{shot_id}.{ext}"
+            if own_file(out_dir, path):
+                found.append(frame_entry(out_dir, path, round_no, inline))
+                break
+    return found
 
 
 def read_clips(out_dir: Path, shot_id: str) -> list[dict]:
@@ -565,7 +582,7 @@ def check_inputs(out_dir: Path, run_doc: dict) -> list[dict]:
 
     for name in TOP_FILES:
         add(name)
-    for kind in ("prompts", "frames", "clips", "critiques"):
+    for kind in ("prompts", "frames", "clips", "critiques", "sketches", "prompts/sketches", "critiques/sketches"):
         for _, directory in round_dirs(out_dir, kind):
             for path in sorted(directory.iterdir()):
                 if path.is_file() and not path.name.startswith("."):
@@ -614,6 +631,27 @@ def shot_status(shot: dict) -> str:
     return "revise"
 
 
+def sketch_status(shot: dict) -> str | None:
+    """
+    Where a shot's generated sketch stands. None when it has none.
+
+    check   the newest sketch has not been reviewed
+    revise  the newest sketch came back REVISE or REJECT: remake only this one
+    accept  the newest sketch is ACCEPT: make the frame from it
+    """
+    if not shot.get("sketches"):
+        return None
+    newest = shot["sketches"][-1]["round"]
+    reviewed = [c for c in shot.get("sketch_reviews") or [] if c["round"] == newest]
+    if not reviewed:
+        return "check"
+    return "accept" if reviewed[-1]["verdict"] == "ACCEPT" else "revise"
+
+
+def sketches(n: int) -> str:
+    return "1 sketch" if n == 1 else f"{n} sketches"
+
+
 def count(n: int, word: str = "shot") -> str:
     return f"{n} {word}" if n == 1 else f"{n} {word}s"
 
@@ -647,7 +685,7 @@ def long_next_step(shots: list[dict], film: list[dict], locks: list[dict]) -> di
                        if open_cards else ""),
             "say": None, "also": also,
         }
-    if not waiting:
+    if not waiting and not film:
         return None
     open_locks = [k for k in locks if k.get("kind") != "look" and not k.get("picture")]
     if open_locks:
@@ -661,6 +699,66 @@ def long_next_step(shots: list[dict], film: list[dict], locks: list[dict]) -> di
             "say": "Make the lock pictures for output/, the look first, and show me before any shot.",
             "also": also,
         }
+    # Sketch first: every shot as a pencil sketch, checked and remade, before any frame.
+    # A miss here costs one cheap picture and changes nothing else.
+    # Shots to film are sketched too: the sketch is the crew's picture of the shot.
+    sketchable = sorted((s for s in waiting + film if not s.get("optional")), key=lambda s: s["id"])
+    unsketched = [s for s in sketchable if not s.get("sketches")]
+    uses_sketches = any(s.get("sketches") for s in shots + film)
+    started = any(s["frames"] or s.get("clips") for s in shots)
+    if sketchable and (uses_sketches or not started):
+        # The sketch steps already cover the shots to film, so the hint about turning
+        # their drawn panels into frames would only repeat the count.
+        also = []
+    if sketchable and not uses_sketches and not started:
+        return {
+            "title": "Sketch every shot",
+            "body": f"{count(len(sketchable))} to sketch, in pencil, with the lock pictures as "
+                    "references. You see the whole piece before a single frame is made, and a "
+                    "sketch that misses costs one cheap picture to remake.",
+            "say": "Sketch every shot for output/ from the lock pictures, then check the sketches.",
+            "also": also + [{"label": "Skip the sketches and make the frames straight away.",
+                             "say": "Make the scene masters for output/ from the lock pictures, then update the board."}],
+        }
+    to_check = [s for s in sketchable if s.get("sketch_status") == "check"]
+    if uses_sketches and to_check:
+        return {
+            "title": "Check the sketches",
+            "body": f"{sketches(len(to_check))} not checked yet. Each is held against its "
+                    "shot: who is in it and how many times, the framing, the place, and the faces "
+                    "against the lock pictures.",
+            "say": "Check the new sketches in output/, then update the board.",
+            "also": also,
+        }
+    misses = [s for s in sketchable if s.get("sketch_status") == "revise"]
+    if misses:
+        return {
+            "title": "Remake the sketches that missed",
+            "body": f"{sketches(len(misses))} to remake: {', '.join(s['id'] for s in misses[:12])}. "
+                    "Only these are made again. The rest stay as they are.",
+            "say": "Revise the prompts of the sketches that missed in output/ and remake only those.",
+            "also": also,
+        }
+    if uses_sketches and unsketched:
+        return {
+            "title": "Sketch the rest",
+            "body": f"{count(len(unsketched))} with no sketch yet: {', '.join(s['id'] for s in unsketched[:12])}.",
+            "say": "Sketch the shots in output/ that have no sketch yet, then check them.",
+            "also": also,
+        }
+    if uses_sketches:
+        todo = [s for s in sketchable if not s["frames"]]
+        if not todo:
+            return None
+        return {
+            "title": "Make the frames from the sketches",
+            "body": f"Every sketch is approved. {count(len(todo))} to make, each from its sketch "
+                    "and the lock pictures, so the photograph lands on the pencil lines.",
+            "say": "Make the frames for output/ from the approved sketches and the lock pictures, then update the board.",
+            "also": also,
+        }
+    if not waiting:
+        return None
     masters = [s for s in waiting if s.get("setup") in ("master", "establishing")]
     if masters:
         return {
@@ -1002,10 +1100,12 @@ def build(out_dir: Path, inline_images: bool = False, rendered_at: str | None = 
         warnings.append(f"brand lock {brand_ref} is missing")
 
     prompts_by_shot, generators_seen = read_prompts(out_dir)
-    critiques_by_shot = read_critiques(out_dir, {
+    lock_names = {
         lk["id"]: lk.get("name") or lk["id"]
         for lk in shots_doc.get("locks") or [] if isinstance(lk, dict) and isinstance(lk.get("id"), str)
-    })
+    }
+    critiques_by_shot = read_critiques(out_dir, lock_names)
+    sketch_reviews = read_critiques(out_dir, lock_names, "critiques/sketches")
     caps = capability_map()
     order = list(caps)
     generators_seen.sort(key=lambda g: order.index(g) if g in order else len(order))
@@ -1075,6 +1175,8 @@ def build(out_dir: Path, inline_images: bool = False, rendered_at: str | None = 
             "overlays": overlays,
             "frames": read_frames(out_dir, shot_id, inline_images),
             "clips": read_clips(out_dir, shot_id),
+            "sketches": read_sketches(out_dir, shot_id, inline_images),
+            "sketch_reviews": sketch_reviews.get(shot_id, []),
             "critiques": critiques_by_shot.get(shot_id, []),
             "prompts": prompts_by_shot.get(shot_id, {}),
             "source": read_source(raw.get("source")),
@@ -1099,11 +1201,13 @@ def build(out_dir: Path, inline_images: bool = False, rendered_at: str | None = 
         drawn = sketch_spec(
             raw, project.get("aspect") or "16:9", [o["position"] for o in overlays],
             order[at - 1] if at else None, order[at + 1] if at + 1 < len(order) else None)
-        shot["sketch"] = None if shot["frames"] or shot["clips"] else drawn
+        shot["sketch"] = None if shot["frames"] or shot["clips"] or shot["sketches"] else drawn
         # A long piece keeps the drawing after the picture arrives, so the board can show
-        # the plan and the frame it became, one over the other.
-        if raw.get("scene") and (shot["frames"] or shot["clips"]):
+        # the plan and the frame it became, one over the other. A generated sketch takes
+        # the place of the drawn one.
+        if (raw.get("scene") and (shot["frames"] or shot["clips"])) and not shot["sketches"]:
             shot["drawing"] = drawn
+        shot["sketch_status"] = sketch_status(shot)
         shots.append(shot)
 
     rounds = max(
@@ -1827,6 +1931,42 @@ def selftest() -> int:
         if lock["kind"] != "look":
             (long_dir / "locks" / f"{lock['id']}.png").write_bytes(b"\x89PNGx")
     long_locked, _ = build(long_dir, rendered_at=pinned)
+    # sketch first: every shot sketched, checked, the misses remade, then the frames
+    long_sk = own_tmp / "long-sketched"
+    shutil.copytree(long_dir, long_sk)
+    (long_sk / "sketches" / "round-1").mkdir(parents=True)
+    for s_ in long_plan["shots"]:
+        (long_sk / "sketches" / "round-1" / f"{s_['id']}.png").write_bytes(b"\x89PNGx")
+    sk_unchecked, _ = build(long_sk, rendered_at=pinned)
+    (long_sk / "critiques" / "sketches" / "round-1").mkdir(parents=True)
+    for s_ in long_plan["shots"]:
+        miss = s_["id"] in ("shot_002", "shot_007")
+        (long_sk / "critiques" / "sketches" / "round-1" / f"{s_['id']}.critique.json").write_text(json.dumps({
+            "shot_id": s_["id"], "round": 1, "verdict": "REVISE" if miss else "ACCEPT",
+            "issues": [{"layer": "Continuity", "severity": "blocking", "note": "Drawn twice.", "fix_type": "prompt-level", "fix": "Say how many."}] if miss else []}))
+    sk_checked, _ = build(long_sk, rendered_at=pinned)
+    sk_checked_by = {s_["id"]: s_ for s_ in sk_checked["shots"]}
+    sk_html = render(sk_checked)
+    (long_sk / "sketches" / "round-2").mkdir()
+    (long_sk / "critiques" / "sketches" / "round-2").mkdir()
+    for sid in ("shot_002", "shot_007"):
+        (long_sk / "sketches" / "round-2" / f"{sid}.png").write_bytes(b"\x89PNGx")
+        (long_sk / "critiques" / "sketches" / "round-2" / f"{sid}.critique.json").write_text(json.dumps({"shot_id": sid, "round": 2, "verdict": "ACCEPT"}))
+    sk_approved, _ = build(long_sk, rendered_at=pinned)
+    sk_approved_files = {f["path"] for f in sk_approved["files"]}
+    (long_sk / "sketches" / "round-1" / "shot_003.png").unlink()
+    (long_sk / "sketches" / "round-1" / "shot_003.png").symlink_to(own_tmp / "outside-sketch.png")
+    (own_tmp / "outside-sketch.png").write_bytes(b"\x89PNGx")
+    (own_tmp / "outside-round").mkdir()
+    (own_tmp / "outside-round" / "shot_004.png").write_bytes(b"\x89PNGx")
+    (long_sk / "sketches" / "round-3").symlink_to(own_tmp / "outside-round")
+    # a check that is hidden, or a link out of the folder, is not this run's check
+    (long_sk / "critiques" / "sketches" / "round-1" / ".planted.critique.json").write_text(json.dumps({
+        "shot_id": "shot_005", "round": 1, "verdict": "REVISE", "issues": [{"note": "HIDDEN-NOTE"}]}))
+    (own_tmp / "outside-check.json").write_text(json.dumps({"shot_id": "shot_006", "round": 1, "verdict": "REVISE", "issues": [{"note": "OUTSIDE-NOTE"}]}))
+    (long_sk / "critiques" / "sketches" / "round-1" / "shot_006b.critique.json").symlink_to(own_tmp / "outside-check.json")
+    sk_linked, _ = build(long_sk, rendered_at=pinned)
+    sk_linked_by = {s_["id"]: s_ for s_ in sk_linked["shots"]}
     (long_dir / "frames" / "round-1").mkdir(parents=True)
     for shot_id in ("shot_013", "shot_014"):
         (long_dir / "frames" / "round-1" / f"{shot_id}.png").write_bytes(b"\x89PNGx")
@@ -1982,7 +2122,29 @@ def selftest() -> int:
         ("and offers to turn the sketches of shots to film into frames", "sketches" in long_plan["next"]["also"][0]["say"]),
         ("the look is a lock with no picture to make", "The look" not in long_plan["next"]["body"]),
         ("a lock's picture is found by its name in locks/", all(k["picture"] for k in long_locked["locks"] if k["kind"] != "look")),
-        ("with the locks pictured, the scene masters come next", long_locked["next"]["title"] == "Make the scene masters" and "shot_013" in long_locked["next"]["body"]),
+        ("with the locks pictured, sketching every shot comes next", long_locked["next"]["title"] == "Sketch every shot"
+         and "14 shots" in long_locked["next"]["body"]),
+        ("and the sketches can be skipped for the scene masters", "masters" in long_locked["next"]["also"][-1]["say"]),
+        ("sketched and not checked: check the sketches", sk_unchecked["next"]["title"] == "Check the sketches"
+         and all(s_["sketch_status"] == "check" for s_ in sk_unchecked["shots"])),
+        ("a sketch takes the place of the drawn panel", all(s_["sketch"] is None and s_["sketches"] for s_ in sk_unchecked["shots"])),
+        ("the sketches that missed are named, in order, and only those are remade",
+         sk_checked["next"]["title"] == "Remake the sketches that missed"
+         and "2 sketches to remake: shot_002, shot_007." in sk_checked["next"]["body"]),
+        ("a sketch's check is read from critiques/sketches, apart from the frames' checks",
+         sk_checked_by["shot_002"]["sketch_status"] == "revise" and sk_checked_by["shot_002"]["sketch_reviews"][0]["issues"][0]["note"] == "Drawn twice."
+         and sk_checked_by["shot_002"]["critiques"] == [] and sk_checked_by["shot_001"]["sketch_status"] == "accept"),
+        ("the board with sketches still parses", script_parses(sk_html) is not False),
+        ("every sketch approved: the frames are made from them", sk_approved["next"]["title"] == "Make the frames from the sketches"
+         and "14 shots to make" in sk_approved["next"]["body"]),
+        ("the newest sketch round is the one that counts", {s_["id"]: s_ for s_ in sk_approved["shots"]}["shot_002"]["sketches"][-1]["round"] == 2),
+        ("the sketches and their checks are in the file list",
+         {"sketches/round-1/shot_001.png", "sketches/round-2/shot_002.png", "critiques/sketches/round-2/shot_002.critique.json"} <= sk_approved_files),
+        ("a sketch that is a link out of the run folder is not this run's sketch", sk_linked_by["shot_003"]["sketches"] == []),
+        ("a sketch round folder that is a link out of the run folder is not read", [k["round"] for k in sk_linked_by["shot_004"]["sketches"]] == [1]),
+        ("a hidden check, or one that links out of the folder, is not read",
+         "HIDDEN-NOTE" not in json.dumps(sk_linked) and "OUTSIDE-NOTE" not in json.dumps(sk_linked)
+         and sk_linked_by["shot_005"]["sketch_status"] == "accept" and sk_linked_by["shot_006"]["sketch_status"] == "accept"),
         ("with the masters made, the rest of the shots come next", long_mastered["next"]["title"] == "Make the rest of the shots"),
         ("with every generated shot made, the check takes over", long_made["next"]["title"] == "Check the frames"),
         ("a brand lock outside the run folder is never read, and the board says so",

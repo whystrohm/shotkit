@@ -198,8 +198,9 @@ With no frames yet, the board draws every shot as a storyboard panel from the pl
 user can read the whole piece as stills, in order, before anything is made or filmed.
 
 **Stop 3.** Tell the user the board is open, give the counts, and name the next step:
-the look on three test stills, then the lock pictures. `references/making.md` has the
-full order.
+the look on three test stills, then the lock pictures, then a pencil sketch of every
+shot. `references/making.md` has the full order and `references/sketches.md` the sketch
+round.
 
 ## What you report
 

@@ -47,10 +47,10 @@ approve. It still takes your taste.
 - **Uses AI for concepts and gaps.** Generate frames and clips to test an idea or fill a
   shot you cannot film. Not every generation is good, so a critic checks each one, only the
   misses are redone, and nothing runs until you approve the price.
-- **Plans long pieces.** A trailer, a film or a scene with dialogue is planned in scenes.
-  Every person, place and prop that comes back gets a lock, and the critic holds each
-  frame against it. This is the first part:
-  [what is built and what is not](docs/long-form.md).
+- **Plans long pieces, sketch first.** A trailer, a film or a scene with dialogue is
+  planned in scenes, and every shot is sketched in pencil before any frame is made. Every
+  person, place and prop that comes back gets a lock, and the same faces hold from panel to
+  panel. [What is built and what is not](docs/long-form.md).
 - **Lets you see and cut.** Every clip plays on the board. Move shots, trim clips, change
   the lines and render the cut in 16:9, 9:16, 4:5 and 1:1 with Remotion.
 - **Sets your type.** Six designed looks with motion, in your colours and fonts, or match the
@@ -65,6 +65,25 @@ approve. It still takes your taste.
   See [Export](docs/export.md).
 - **Built for agents.** Claude Code plans the shots and a separate critic checks each frame.
   Codex can read the Canvas board and make edits you can undo. Every spend waits for your yes.
+
+## Long form: sketch the whole film first
+
+<p align="center"><a href="https://whystrohm.com/shotkit#long-form"><img src="docs/images/sketch-first.webp" alt="One Shotkit run of The Orchard, an invented short film: one line in Claude Code, the questions, the story, the count, the lock pictures, then every shot sketched in pencil on the board, five sketches sent back, only those remade, and each frame made from its sketch." width="100%"></a></p>
+
+1. **One line.** A brief or a script, in Claude Code.
+2. **Questions.** Only what the line leaves open: length, where the pictures come from,
+   speech, the look.
+3. **The story.** One sentence, then half a page. You say yes.
+4. **The count.** Scenes and shots, which to film and which to generate. You say yes.
+5. **Locks.** One approved picture for each person, place and prop.
+6. **Sketches.** Every shot in pencil, drawn from the lock pictures:
+   `sk generate output/ --model flux-3-edit --prompts flux --sketches`.
+7. **The check.** Each sketch is held to its shot. Only the misses are made again.
+8. **Frames.** Each frame is made from its approved sketch, on the same lines.
+
+The film is one run of the Orchard, an invented short film: 14 shots in three scenes. Five
+of the fourteen sketches came back, and only those five were made again.
+[How long form works](docs/long-form.md).
 
 ## Two ways to use it
 

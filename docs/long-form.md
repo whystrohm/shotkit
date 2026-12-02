@@ -137,9 +137,38 @@ released trailers. The other forms carry no numbers yet.
 - **Locks** lists every lock with its sentence and its picture. A lock's picture is
   the file the lock's `image` names, or `locks/<lock id>.png` in the run folder.
 - The next step follows the order that holds a long piece together: the lock pictures,
-  then each scene's master, then the rest of the shots, then the check.
+  then a pencil sketch of every shot, then the frames from the sketches, then the
+  check. The sketches can be skipped, and then it is each scene's master, then the
+  rest of the shots.
 - With shots to film, the board also offers to turn their sketches into frames, so
   the crew sees each picture before the shoot.
+
+## Sketch first
+
+After the lock pictures, every shot is sketched in pencil, with the lock pictures as
+references, so the same faces and the same places hold from panel to panel. You read
+the whole piece as sketches before a single frame is made.
+
+- Each sketch is checked against its shot: who is in it and how many times, the
+  framing, the faces against the lock pictures, the place.
+- Only the sketches that missed are made again. A miss costs one picture.
+- Each frame is then made from its approved sketch and the same lock pictures, so the
+  photograph lands on the pencil lines.
+- On the board, a sketch stands in for the frame until the frame arrives. Each card
+  says whether its sketch is to check, to remake or approved. The shot's panel shows
+  every sketch round with what its check said. Once frames exist, the Drawings switch
+  shows each shot as its newest sketch.
+
+```
+sk generate output/ --model flux-3-edit --prompts flux --sketches   # the sketches
+sk generate output/ --model flux-3-edit --prompts flux              # the frames
+```
+
+Files: `prompts/sketches/round-N/`, `sketches/round-N/`, `critiques/sketches/round-N/`.
+The rules for the sketch prompt and its check are in
+[`skills/long-form-architect/references/sketches.md`](../skills/long-form-architect/references/sketches.md).
+
+Tested on one 14-shot piece. Pieces with many more shots have not been run yet.
 
 ## Prompts for a long piece
 
@@ -192,8 +221,8 @@ These are planned and not built.
 - A review record for a lock picture itself. Today a person approves it by eye.
 - Adapters written for long-form work, generator by generator.
 - The cut: clip order, music timing and an edit list for a long piece.
-- A long-form path in `generate.py`. Today it does not send the pictures a prompt lists
-  under `# refs:` and does not read `prompts/locks/`, so a long piece is not made with it.
+- `generate.py` does not read `prompts/locks/`. Lock pictures are made outside it.
+- `sk validate` does not check `prompts/sketches/` or `critiques/sketches/` yet.
 - A shot list sorted for the shoot. The export is in the order of the cut.
 - The board's Markdown copy for a long piece. It leaves out scenes, locks and
   `compared_to`.

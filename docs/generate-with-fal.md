@@ -63,6 +63,30 @@ as they land. Then ask Claude to check the new frames.
 In Claude Code you can just ask: "Make the frames with Flux on fal." Claude shows you
 the plan and the number of requests, and runs it when you say yes.
 
+### With reference pictures
+
+A prompt that lists pictures on a `# refs:` line is sent with those pictures, in that
+order, to a model that takes reference pictures, such as `flux-3-edit`:
+
+```
+# shot_004
+# refs: sketches/round-1/shot_004.jpg, locks/lock_tomas.png, locks/lock_kitchen.png
+# params: resolution=2k
+Image 1 is a pencil storyboard sketch. Turn it into a photograph...
+```
+
+Each picture must be a file in the run folder. A shot whose pictures cannot all be
+sent is not sent at all. Besides the seed and the negative prompt, `# params:` can set
+`resolution`, when the model lists that value. A higher resolution can cost more, and the
+plan shows it before anything is sent. Nothing else on that line is sent: a prompt file can
+come from someone else's run, so it cannot turn a safety setting down.
+
+### Sketches
+
+`--sketches` sends the prompts in `prompts/sketches/round-N/` and saves each result to
+`sketches/round-N/`. Their checks go in `critiques/sketches/round-N/`. See
+[Sketch first](long-form.md#sketch-first).
+
 ## 4. Make the clips
 
 A video model starts from a shot's frame, so make and check the stills first.
@@ -96,6 +120,8 @@ and some bill the same. The model's page on fal says which.
 | Name | Sends to | Kind |
 |---|---|---|
 | `flux` | `fal-ai/flux-2-pro` | still |
+| `flux-3` | `blackforestlabs/flux-3/text-to-image` | still |
+| `flux-3-edit` | `blackforestlabs/flux-3/edit-image` | still, takes up to 10 reference pictures |
 | `nano-banana` | `fal-ai/nano-banana-2` | still |
 | `seedream` | `bytedance/seedream/v5.5/text-to-image` | still |
 | `ideogram` | `ideogram/v4.5` | still |
@@ -104,7 +130,8 @@ and some bill the same. The model's page on fal says which.
 | `seedance` | `bytedance/seedance-2.0/fast/image-to-video` | video |
 | `hailuo` | `fal-ai/minimax/hailuo-02/pro/image-to-video` | video |
 
-That table is `tools/fal-models.json`, checked against fal's model list on 2026-11-13.
+That table is `tools/fal-models.json`, checked against fal's model list on 2026-11-13,
+with the two FLUX 3 entries added on 2026-12-01.
 fal adds models often. Edit the file to change a default, or skip it and name any model:
 
 ```bash
@@ -117,14 +144,15 @@ Midjourney and Veo have no entry: fal's list had no model for them on that date.
 
 A new model needs no change to Shotkit. Each fal model publishes the inputs it accepts.
 Shotkit reads that and fills what applies: the prompt, the aspect ratio in whichever
-form the model takes it, the seed from the prompt file, and for video the start frame
-and the length.
+form the model takes it, the seed from the prompt file, the reference pictures on the
+`# refs:` line, and for video the start frame and the length.
 
 ## Options
 
 | Option | What it does |
 |---|---|
 | `--shots shot_02,shot_04` | only these shots |
+| `--sketches` | make the sketches from `prompts/sketches/` into `sketches/` |
 | `--replace` | make a shot again when it already has a frame that has not been reviewed |
 | `--sound` | ask a video model that offers sound to add it, without changing `shots.json` |
 | `--workers 3` | how many requests run at once |
@@ -150,6 +178,9 @@ and the length.
   open request yourself and send the shot again, add `--resend`; fal may bill both. One
   case is not covered: if the reply to the submit itself is lost, there is no id to ask
   for.
+- **Send a file that is not this run's picture.** A `# refs:` entry must be a plain path to
+  a picture inside the run folder: not hidden, not a link out of it, not an address. If
+  one is not, the shot is skipped with the reason.
 - **Write outside the run folder.** A round folder or a frame that is a link out of the
   run folder is skipped, with the reason, before anything is paid for.
 - **Send your key anywhere but fal's queue.** An address in a reply or in the log is

@@ -11,15 +11,17 @@ moves on until its gate is passed.
 | 2 | Sections, scenes, the shot count | The user says yes to the length and the count |
 | 3 | The look, on three test stills | The user picks by eye |
 | 4 | Locks: people, places, props | Each lock is approved at full size |
-| 5 | Scene masters | Each master is checked against its locks |
-| 6 | Coverage, as edits of each master | Each frame passes the continuity check |
+| 5 | A pencil sketch of every shot, from the lock pictures (`references/sketches.md`) | Each sketch is checked; only the misses are remade |
+| 6 | The frames, each from its approved sketch | Each frame passes the continuity check |
 | 7 | The board as a storyboard | The user reads the whole piece as stills, in order |
 | 8 | Draft clips, three takes a shot | One take is picked per shot |
 | 9 | The rough cut, on the music | The user watches it at the size the audience will |
 | 10 | Full renders of the picked takes only | The cut is locked first |
 | 11 | The finish: one colour pass, grain, sound | A reviewer who did not make it watches at full size |
 
-Steps 1 to 7 cost little or nothing. A piece that is wrong is found there.
+Steps 1 to 7 cost little or nothing. A piece that is wrong is found there, and most of
+it in step 5, where a miss costs one sketch. Without sketches, step 5 is the scene
+masters and step 6 the rest of each scene as edits of its master.
 
 ## Where each picture comes from
 
