@@ -24,8 +24,19 @@ It runs on your Mac, with Claude Code or Codex, and your own keys.</p>
   <a href="#use-canvas-from-codex">Codex</a>
 </p>
 
-<p align="center"><strong>New in 3.9:</strong> plan a trailer, a film or a scene. Scenes, camera coverage, and a lock<br>
-for every person, place and prop that comes back. Free and open source. <a href="https://github.com/whystrohm/shotkit/releases">Get it</a> · <a href="docs/long-form.md">How long form works</a></p>
+<p align="center"><strong>New in 3.10:</strong> sketch first. Every shot of a long piece is drawn in pencil before any<br>
+frame is made, and only the misses are drawn again. Made with it: <a href="https://whystrohm.com/films/the-tools-change">The Tools Change</a>. <a href="https://github.com/whystrohm/shotkit/releases">Get it</a> · <a href="docs/long-form.md">How long form works</a></p>
+
+## Quick start
+
+In Claude Code:
+
+```
+/plugin install shotkit --marketplace whystrohm/shotkit
+/shotkit:shotkit 30-second launch video for https://example.com, 9:16
+```
+
+Or [download Canvas for Mac](#try-canvas), where every clip plays on the board. Free and open source.
 
 ## What it does
 
@@ -68,7 +79,7 @@ approve. It still takes your taste.
 
 ## Long form: sketch the whole film first
 
-<p align="center"><a href="https://whystrohm.com/shotkit#long-form"><img src="docs/images/sketch-first.webp" alt="One Shotkit run of The Orchard, an invented short film: one line in Claude Code, the questions, the story, the count, the lock pictures, then every shot sketched in pencil on the board, five sketches sent back, only those remade, and each frame made from its sketch." width="100%"></a></p>
+<p align="center"><a href="https://whystrohm.com/films/the-tools-change#made"><img src="docs/images/the-tools-change-run.webp" alt="The real Shotkit run behind The Tools Change: the Drawings switch turns every shot on the board into its pencil sketch, then a sketch beside the frame made from it." width="100%"></a></p>
 
 1. **One line.** A brief or a script, in Claude Code.
 2. **Questions.** Only what the line leaves open: length, where the pictures come from,
@@ -81,24 +92,16 @@ approve. It still takes your taste.
 7. **The check.** Each sketch is held to its shot. Only the misses are made again.
 8. **Frames.** Each frame is made from its approved sketch, on the same lines.
 
-The film is one run of the Orchard, an invented short film: 14 shots in three scenes. Five
-of the fourteen sketches came back, and only those five were made again.
-[How long form works](docs/long-form.md).
-
 **Made with it: The Tools Change.** A one-minute WhyStrohm film, from the first hand on a cave
-wall to now. 25 shots planned and 22 sketched first in one Shotkit run; the check sent back a
-boy in a T-shirt in the cave, painted hands where there should be stencils and motor cars in an
-1851 print, and only those were made again. NASA, U.S. Army, Prelinger and Lumière archive was
-scanned and placed as the run's own media. Cut and sound by WhyStrohm.
-
-<p align="center"><a href="https://whystrohm.com/films/the-tools-change"><img src="docs/images/the-tools-change.jpg" alt="The Tools Change: hand stencils on a cave wall, in copper, with the title" width="100%"></a></p>
-
-<p align="center"><a href="https://whystrohm.com/films/the-tools-change#made"><img src="docs/images/the-tools-change-run.webp" alt="The real Shotkit run behind The Tools Change: the Drawings switch turns every shot on the board into its pencil sketch, then a sketch beside the frame made from it." width="100%"></a></p>
+wall to now. One Shotkit run: 25 shots planned, 22 sketched first, every made frame checked,
+and only the misses made again: a figure in modern clothes in the cave, painted hands where
+the shot called for stencils, motor cars in an 1851 print. NASA, U.S. Army, Prelinger and
+Lumière archive was placed as the run's own media. Cut and sound by WhyStrohm.
 
 [Watch the film](https://whystrohm.com/films/the-tools-change) (contains flashing images) ·
 [Watch the run in Shotkit, 38 seconds](https://whystrohm.com/films/the-tools-change#made) ·
-[How it was made](https://whystrohm.com/films/the-tools-change#made) ·
-[The full breakdown, step by step](https://whystrohm.com/blog/how-to-make-a-company-overview-video)
+[The full breakdown](https://whystrohm.com/blog/how-to-make-a-company-overview-video) ·
+[How long form works](docs/long-form.md)
 
 ## Two ways to use it
 
@@ -232,25 +235,16 @@ board is online, and anything you choose to send to GoHighLevel. [Security and d
 
 ## Examples
 
-**The Tools Change: a one-minute film, planned, sketched and checked in Shotkit.** The plan, the 22 sketches, the check that sent three shots back, the archive placed, and the cut. [Watch it](https://whystrohm.com/films/the-tools-change) (contains flashing images) · [How it was made, step by step](https://whystrohm.com/blog/how-to-make-a-company-overview-video)
+Real WhyStrohm runs. Each picture opens the film or its live board.
 
-**WhyStrohm: one real run, as a film.** The brief, the plan, the approved price, the check that sent three shots back, the remake and the cut. Made with Shotkit, plus WhyStrohm post work. [Watch it with sound in every size](https://whystrohm.com/films) (contains flashing images) · [Open its board](https://whystrohm.com/shotkit/examples/whystrohm-how-we-work/board.html)
-
-[![A ball rolls through one real Shotkit run in 3D: brief, plan, approve, check, remake, cut.](docs/images/example-run-roll.jpg)](https://whystrohm.com/films)
-
-Two real WhyStrohm runs. Each picture opens the live board.
-
-| How we work · made in Canvas · 16:9 | Media Tsunami · 16:9 |
+| The Tools Change · a one-minute film | One real run · brief to cut |
 |---|---|
+| [![The Tools Change: hand stencils on a cave wall, in copper, with the title](docs/images/the-tools-change.jpg)](https://whystrohm.com/films/the-tools-change) | [![A ball rolls through one real Shotkit run in 3D: brief, plan, approve, check, remake, cut.](docs/images/example-run-roll.jpg)](https://whystrohm.com/films) |
+| 25 shots planned and sketched first, the misses remade, archive placed. [The breakdown](https://whystrohm.com/blog/how-to-make-a-company-overview-video) | The plan, the approved price, the check that sent three shots back, the remake and the cut. [Open its board](https://whystrohm.com/shotkit/examples/whystrohm-how-we-work/board.html) |
+| **How we work** · made in Canvas · 16:9 | **Media Tsunami** · 16:9 |
 | [![The How we work board](docs/images/example-whystrohm-how-we-work.jpg)](https://whystrohm.com/shotkit/examples/whystrohm-how-we-work/board.html) | [![The Media Tsunami board](docs/images/example-whystrohm-media-tsunami.jpg)](https://whystrohm.com/shotkit/examples/whystrohm-media-tsunami/board.html) |
 
-**The Orchard: a long piece, planned and checked.** An invented scene in three parts: 14 shots,
-6 locks, two rounds of pictures and a review of every frame, with the lock pictures each one
-was held against. The pictures were made by an outside image model. Shotkit planned, drew,
-tracked and checked them. It ships in the repo:
-`tools/sk board skills/long-form-architect/examples/the-orchard-three-scenes --serve --open`
-
-![The Orchard board, scene 2: the scene's hour, light and people, then three shots with their verdicts, camera positions and spoken lines.](docs/images/example-the-orchard.jpg)
+Films contain flashing images. Made with Shotkit, plus WhyStrohm post work.
 
 <details>
 <summary>Under the hood</summary>
