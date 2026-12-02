@@ -4,6 +4,8 @@ An invented piece, written to show a long-form plan. No such film exists.
 
 ## Brief
 
+The line typed: `/shotkit:shotkit three scenes from a film. Mara comes home to get her father Tomas to sell the orchard.`
+
 | Item | Value | From |
 |---|---|---|
 | Form | three short scenes from a film: arrive, the exchange, leave | given |
