@@ -10,8 +10,8 @@
 
 <p align="center"><a href="https://whystrohm.com/shotkit"><strong>完整介绍</strong></a> · <a href="https://github.com/whystrohm/shotkit/releases">下载 Canvas</a></p>
 
-<p align="center"><strong>3.9 新增：</strong>规划预告片、短片或一场戏：分场、机位覆盖，<br>
-每个反复出现的人物、地点和道具都有一个锁定。免费开源。<a href="https://github.com/whystrohm/shotkit/releases">下载</a> · <a href="docs/long-form.md">长片如何运作（英文）</a></p>
+<p align="center"><strong>3.10 新增：</strong>先画草图。长片的每个镜头先用铅笔画出，再生成画面，<br>
+只重画没通过检查的镜头。用它做的影片：<a href="https://whystrohm.com/films/the-tools-change">The Tools Change</a>。免费开源。<a href="https://github.com/whystrohm/shotkit/releases">下载</a> · <a href="docs/long-form.md">长片如何运作（英文）</a></p>
 
 ## 两种用法
 
