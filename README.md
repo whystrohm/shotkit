@@ -94,7 +94,8 @@ scanned and placed as the run's own media. Cut and sound by WhyStrohm.
 <p align="center"><a href="https://whystrohm.com/films/the-tools-change"><img src="docs/images/the-tools-change.jpg" alt="The Tools Change: hand stencils on a cave wall, in copper, with the title" width="100%"></a></p>
 
 [Watch the film](https://whystrohm.com/films/the-tools-change) (contains flashing images) ·
-[How it was made, sketch to frame to film](https://whystrohm.com/films/the-tools-change#made)
+[How it was made](https://whystrohm.com/films/the-tools-change#made) ·
+[The full breakdown, step by step](https://whystrohm.com/blog/how-to-make-a-company-overview-video)
 
 ## Two ways to use it
 
@@ -228,7 +229,7 @@ board is online, and anything you choose to send to GoHighLevel. [Security and d
 
 ## Examples
 
-**The Tools Change: a one-minute film, planned, sketched and checked in Shotkit.** The plan, the 22 sketches, the check that sent three shots back, the archive placed, and the cut. [Watch it and see how it was made](https://whystrohm.com/films/the-tools-change) (contains flashing images)
+**The Tools Change: a one-minute film, planned, sketched and checked in Shotkit.** The plan, the 22 sketches, the check that sent three shots back, the archive placed, and the cut. [Watch it](https://whystrohm.com/films/the-tools-change) (contains flashing images) · [How it was made, step by step](https://whystrohm.com/blog/how-to-make-a-company-overview-video)
 
 **WhyStrohm: one real run, as a film.** The brief, the plan, the approved price, the check that sent three shots back, the remake and the cut. Made with Shotkit, plus WhyStrohm post work. [Watch it with sound in every size](https://whystrohm.com/films) (contains flashing images) · [Open its board](https://whystrohm.com/shotkit/examples/whystrohm-how-we-work/board.html)
 
