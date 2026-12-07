@@ -1392,10 +1392,11 @@ def make_cut(page: Page, dest: Path, scratch: Path, music: Path | None) -> dict:
         raise Stop("the rough cut needs ffmpeg, and it was not found. Install it (on a Mac: brew install ffmpeg) and run this again.")
     if music and not music.is_file():
         raise Stop(f"no music file at {music}")
-    shots, missing = framed(page.shots)
+    shots = [s for s in page.shots if s["clips"] or s["frames"]]
+    missing = [s["id"] for s in page.shots if not (s["clips"] or s["frames"])]
     usable = [s for s in shots if isinstance(s.get("start"), (int, float)) and isinstance(s.get("end"), (int, float)) and s["end"] > s["start"]]
     if not usable:
-        raise Stop("no shot has both a frame and a length, so there is nothing to cut together")
+        raise Stop("no timed shot has a clip or a frame, so there is nothing to cut together")
     size = SIZES[plan_size(page.data["project"].get("aspect"))]
     w, h = size
     work = scratch / "cut"
@@ -1636,7 +1637,7 @@ def say(report: dict, out_dir: Path) -> None:
         r = report["cut"]
         print(f"  cut      {r['seconds']:g} seconds, {r['shots']} shots, {r['clips']} of them clips. {rel(r['file'])}")
         if r["missing"]:
-            print(f"           left out, no frame yet: {', '.join(r['missing'])}")
+            print(f"           left out, no clip or frame yet: {', '.join(r['missing'])}")
         if not r["text"]:
             print("           without the on-screen text, which needs Chrome installed.")
     if "edit" in report:
@@ -1787,6 +1788,28 @@ def selftest() -> int:
                        and csv_cell("Close-up") == "Close-up" and csv_cell(3) == "3"))
         checks.append(("the shot list has a row per shot, in a crew's words", len(listing) == shots_n + 1 and "Close-up" in FRAMING_WORDS.values()))
         checks.append(("the edit decision list has an event per shot and starts at hour one", edl.count("* FROM CLIP NAME") == shots_n and "01:00:00:00" in edl))
+
+        clip_folder = own / "clips" / "round-1"
+        clip_folder.mkdir(parents=True)
+        clip = clip_folder / "shot_01.mp4"
+        clip.touch()
+        for offset in (12, 12.0):
+            plan["shots"][0]["source"]["in"] = offset
+            (own / "shots.json").write_text(json.dumps(plan))
+            export(own, ["edit"], browser=None)
+            event = (own / "export" / "edit" / "cut.edl").read_text().splitlines()[3]
+            checks.append((f"the edit list keeps source in {offset!r}", event.split()[4] == "00:00:12:00"))
+
+        ffmpeg = find_ffmpeg()
+        if ffmpeg:
+            for frame in (own / "frames").rglob("shot_01.*"):
+                frame.unlink()
+            subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=blue:s=64x64:d=17",
+                            "-c:v", "libx264", str(clip)], check=True, capture_output=True)
+            cut = export(own, ["cut"], browser=None)["cut"]
+            checks.append(("a timed clip without a still is included in the rough cut",
+                           cut["clips"] == 1 and "shot_01" not in cut["missing"]))
+
         checks.append(("the on-screen text is a subtitle file with planned times", "-->" in (folder / "text.srt").read_text()))
         checks.append(("timecode counts frames", timecode(3.5) == "00:00:03:15" and srt_time(3.5) == "00:00:03,500"))
 
