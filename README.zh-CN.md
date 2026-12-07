@@ -1,17 +1,16 @@
 <p align="center"><a href="https://whystrohm.com/shotkit"><picture><source media="(max-width: 700px)" srcset="docs/images/demo-phone.webp"><img src="docs/images/demo.webp" alt="Shotkit：先规划整支视频，再生成画面。一个品牌，18 个镜头，一块看板；Canvas 看板后面循环播放这次运行生成的片段。" width="100%"></picture></a></p>
 
-<h3 align="center">批量交付符合品牌的视频。</h3>
+<h3 align="center">逐个镜头规划和审阅你的影片。</h3>
 
-<p align="center">在看板上规划每个镜头，检查每一帧，渲染每种尺寸。<br>
-用你自己的素材，或在有用的地方用 AI。每个报价都等你确认。<br>
-它在你自己的 Mac 上运行，配合 Claude Code 或 Codex，用你自己的密钥。</p>
+<p align="center">从脚本或已有素材开始，制作分镜、审阅画面并生成粗剪。<br>
+使用 Claude Code 插件，或在 Mac 上试用 Canvas。</p>
 
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
 
-<p align="center"><a href="https://whystrohm.com/shotkit"><strong>完整介绍</strong></a> · <a href="https://github.com/whystrohm/shotkit/releases">下载 Canvas</a></p>
+<p align="center"><a href="https://whystrohm.com/shotkit"><strong>完整介绍</strong></a> · <a href="#试用-canvas">下载 Canvas</a> · <a href="https://whystrohm.com/apply">和 WhyStrohm 策划拍摄</a></p>
 
-<p align="center"><strong>3.10 新增：</strong>先画草图。长片的每个镜头先用铅笔画出，再生成画面，<br>
-只重画没通过检查的镜头。用它做的影片：<a href="https://whystrohm.com/films/the-tools-change">The Tools Change</a>。免费开源。<a href="https://github.com/whystrohm/shotkit/releases">下载</a> · <a href="docs/long-form.md">长片如何运作（英文）</a></p>
+<p align="center"><strong>插件 3.10 新功能</strong> · 按场规划长片，在生成画面前审阅铅笔草图。<br>
+<a href="https://whystrohm.com/films/the-tools-change#made">看看我们如何规划 The Tools Change</a> · <a href="docs/long-form.md">长片指南（英文）</a></p>
 
 ## 两种用法
 
@@ -67,8 +66,9 @@ Shotkit 插件负责规划镜头、检查画面并生成粗剪。Canvas 支持�
 
 可以先看[一次真实运行](https://whystrohm.com/blog/shotkit-canvas-one-real-run)和[它的看板](https://whystrohm.com/shotkit/examples/whystrohm-how-we-work/board.html)。
 
-在最新发布的 **Assets** 中下载 `shotkit-canvas-*.zip` 和对应的校验文件。
-GitHub 的 **Source code** 压缩包包含插件与 CLI。 [GitHub Releases](https://github.com/whystrohm/shotkit/releases)
+目前 Mac 下载版为 Canvas 3.8.1，`main` 分支的 Claude Code 插件为 3.10.0。
+从 [Canvas 下载页](https://github.com/whystrohm/shotkit/releases/tag/v3.9.0) 的 **Assets** 下载
+`shotkit-canvas-v3.8.1.zip` 和对应的校验文件。
 
 把这两个文件放在单独的文件夹，在该目录校验、解压并启动。macOS 需要 Python 3.10 或更高版本。
 
@@ -226,8 +226,8 @@ Claude 会查看每一张照片和每一段视频，把它们放到合适的镜�
 
 ## 交给我们
 
-Shotkit 免费，它是 WhyStrohm 制作视频的基础。我们自己的系统在它之上还接入了更多：更多插件、特效、音效和语音模型。如果你想为你的品牌搭建这一套，我们可以帮你搭建并运行：品牌、素材库和模板，
-每种尺寸的成片，以及每月发布。[联系我们](https://whystrohm.com/apply)。
+WhyStrohm 用 Shotkit 策划公司影片和宣传项目。我们可以和你一起规划镜头，负责拍摄，并剪辑正片与短版。
+[观看我们的影片](https://whystrohm.com/films) · [和我们聊聊拍摄](https://whystrohm.com/apply)
 
 ## 反馈
 

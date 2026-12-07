@@ -1,10 +1,9 @@
 <p align="center"><a href="https://whystrohm.com/shotkit"><picture><source media="(max-width: 700px)" srcset="docs/images/demo-phone.webp"><img src="docs/images/demo.webp" alt="Shotkit: plan the whole video before you generate a frame. One brand, 18 shots, one board, with clips from that run playing behind the Canvas board." width="100%"></picture></a></p>
 
-<h3 align="center">Ship on-brand video at scale.</h3>
+<h3 align="center">Plan and review your film, shot by shot.</h3>
 
-<p align="center">Plan every shot on a board, check every frame, render every size.<br>
-Bring your own footage or use AI where it helps. Every price waits for your yes.<br>
-It runs on your Mac, with Claude Code or Codex, and your own keys.</p>
+<p align="center">Start with a script or your own footage. Build a storyboard, review the frames, and make a rough cut.<br>
+Use the Claude Code plugin or try Canvas on your Mac.</p>
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
@@ -21,11 +20,12 @@ It runs on your Mac, with Claude Code or Codex, and your own keys.</p>
   <a href="https://whystrohm.com/blog/shotkit-canvas-one-real-run">Watch a real run</a> ·
   <a href="https://whystrohm.com/shotkit/examples/whystrohm-how-we-work/board.html">Open its board</a> ·
   <a href="#install">Claude Code</a> ·
-  <a href="#use-canvas-from-codex">Codex</a>
+  <a href="#use-canvas-from-codex">Codex</a> ·
+  <a href="https://whystrohm.com/apply">Plan a shoot with WhyStrohm</a>
 </p>
 
-<p align="center"><strong>New in 3.10:</strong> sketch first. Every shot of a long piece is drawn in pencil before any<br>
-frame is made, and only the misses are drawn again. Made with it: <a href="https://whystrohm.com/films/the-tools-change">The Tools Change</a>. <a href="https://github.com/whystrohm/shotkit/releases">Get it</a> · <a href="docs/long-form.md">How long form works</a></p>
+<p align="center"><strong>New in plugin 3.10.</strong> Plan a longer film in scenes and review pencil sketches before generating frames.<br>
+<a href="https://whystrohm.com/films/the-tools-change#made">See how we planned The Tools Change</a> · <a href="docs/long-form.md">Long-form guide</a></p>
 
 ## Quick start
 
@@ -115,9 +115,6 @@ Lumière archive was placed as the run's own media. Cut and sound by WhyStrohm.
 
 ![1. Add your brand from your website. 2. Plan the board: say what you want or bring footage. 3. Approve the price: nothing runs until you say yes. 4. Check every frame: a critic sends the misses back. 5. Cut every size: trim, move and render 16:9, 9:16, 4:5 and 1:1.](docs/images/how-it-works.png)
 
-Our run for WhyStrohm: five shots, three sent back and remade, four sizes, about ten minutes
-from brief to clips and $2.34 of generation at fal's quoted prices.
-
 ## See it in Canvas
 
 Recorded in the app, start to finish: open it, add your brand, ask for a video, approve the
@@ -127,10 +124,11 @@ price, let the critic check the frames, move shots and pin notes, then cut every
 
 ## Try Canvas
 
-Canvas runs on macOS. It needs Python 3.10 or later.
+Canvas 3.8.1 is the current Mac download. It needs Python 3.10 or later. The Claude Code
+plugin on this repo's `main` is 3.10.0.
 
-1. From [Releases](https://github.com/whystrohm/shotkit/releases), download
-   `shotkit-canvas-*.zip` and the matching `.zip.sha256` into their own folder.
+1. From the [Canvas download release](https://github.com/whystrohm/shotkit/releases/tag/v3.9.0), download
+   `shotkit-canvas-v3.8.1.zip` and its `.zip.sha256` into their own folder.
 2. Verify, extract and open it:
 
    ```sh
@@ -303,17 +301,16 @@ board, a fictional software launch.
 
 ## Done for you
 
-Shotkit is free, and it is the base of how WhyStrohm makes video. Our own setup runs more on
-top of it: more plugins, effects, sound and voice models. If you want that built for your
-brand, we set it up and run it: your brand, footage library and templates, finished videos in
-every size, and posting every month. [Talk to us](https://whystrohm.com/apply).
+WhyStrohm uses Shotkit to plan company films and campaigns. We can plan the shots with you,
+run the shoot, and edit the film and cutdowns. [See our films](https://whystrohm.com/films) ·
+[Talk to us about a shoot](https://whystrohm.com/apply).
 
 ## Feedback
 
 Show us what you make, tell us what broke or what you want next.
 [Start a discussion](https://github.com/whystrohm/shotkit/discussions),
 [open an issue](https://github.com/whystrohm/shotkit/issues), or write to
-[hello@whystrohm.com](mailto:hello@whystrohm.com). Your comments decide what comes next.
+[hello@whystrohm.com](mailto:hello@whystrohm.com).
 
 ## Contributing, license and who built this
 

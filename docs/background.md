@@ -99,34 +99,14 @@ See [`brand-packs/README.md`](../brand-packs/README.md) for the full pattern.
 
 ## Companion tools
 
-shotkit is part of a broader WhyStrohm open-source ecosystem of brand-infrastructure tools:
+[Digital Twin](https://github.com/whystrohm/digital-twin-of-yourself) keeps your decisions,
+notes and writing rules available to your coding sessions. [WhyStrohm Scan](https://whystrohm.com/scan)
+reviews your website and the content around it.
 
-- [media-tsunami](https://github.com/whystrohm/media-tsunami)
-  brand voice extraction. Writes a CLAUDE.md and a
-  brand-config.json from a site.
-- [whystrohm-audit](https://github.com/whystrohm/whystrohm-audit)
-  content audit against a 5-layer framework.
-- [whystrohm-voice-extract](https://github.com/whystrohm/whystrohm-voice-extract)
-  structured voice profile from any URL.
-- [whystrohm-voice-scorer](https://github.com/whystrohm/whystrohm-voice-scorer)
-  voice drift between site and social content.
-- [digital-twin](https://github.com/whystrohm/digital-twin-of-yourself)
-  personal voice as system prompt.
-- [ritual](https://github.com/whystrohm/ritual)
-  drafts a Claude Code routine from your own work history.
+Use `brand-lock-extractor` or the brand-lock template to bring existing voice rules into
+Shotkit. The shared formats for a `brand/` folder are in [`contracts/`](../contracts/).
 
-The voice tools and shotkit work side by side. A voice profile from media-tsunami or
-whystrohm-voice-extract is a good source for a brand-lock's voice rules. The brand-lock file
-itself comes from `brand-lock-extractor` or the template.
-
-The skills connect through shared file formats in a `brand/` folder in your project, not through
-one big repo. This repo holds the canonical schemas in [`contracts/`](../contracts/):
-`brand/voice-profile.json` (voice-extract writes it, voice-scorer reads it),
-`brand/audit-findings.json` (whystrohm-audit writes it, `storyboard-architect` can take it as
-a brief input) and `brand/foundrkit.rules.json` (foundrkit-lint builds it from the brand folder
-and lints against it).
-
-For the operated version of the full pipeline, see [whystrohm.com](https://whystrohm.com).
+For company films, shoots and campaigns, see [WhyStrohm](https://whystrohm.com/films).
 
 ---
 

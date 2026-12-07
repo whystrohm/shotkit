@@ -12,8 +12,8 @@ second thing down: who approved, when, and exactly what they approved, by hash.
 
 Each approval is one new file in output/approvals/. Nothing is edited, so run.json and
 the pinned plan are left alone. An approval of the plan holds while shots.json has the
-hash it had. An approval of the frames holds while each shot's latest critique is the
-one that was approved. `sk validate` and the board say when one no longer holds.
+hash it had. An approval of the frames holds while each shot's latest critique and
+reviewed image still match. `sk validate` and the board say when one no longer holds.
 
 What this is not. The name is whatever was typed. It is a record, not a signature, and
 it does not prove who was at the keyboard.
@@ -31,7 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shotkit import (  # noqa: E402
-    ISO_INSTANT_RE, RUN_ID_RE, critique_paths, iso_instant, load_json, sha256_file,
+    ISO_INSTANT_RE, RUN_ID_RE, critique_paths, iso_instant, load_json, own_file, sha256_file,
 )
 
 WHAT = ("plan", "frames")
@@ -57,8 +57,21 @@ def _latest_critiques(out_dir: Path) -> dict[str, dict]:
             "verdict": doc.get("verdict"),
             "critique_ref": str(path.relative_to(out_dir)),
             "critique_sha256": sha256_file(path),
+            "image_ref": doc.get("image_ref"),
+            "image_sha256": doc.get("image_sha256"),
         }
     return latest
+
+
+def _reviewed_image_matches(out_dir: Path, critique: dict) -> bool:
+    ref, expected = critique["image_ref"], critique["image_sha256"]
+    if not isinstance(ref, str) or not isinstance(expected, str):
+        return False
+    path = out_dir / ref
+    try:
+        return own_file(out_dir, path) and sha256_file(path) == expected
+    except OSError:
+        return False
 
 
 def _shot_ids(out_dir: Path) -> list[str]:
@@ -110,6 +123,7 @@ def status(out_dir: Path) -> tuple[list[dict], list[str]]:
     shots_path = out_dir / "shots.json"
     shots_now = sha256_file(shots_path) if shots_path.is_file() else None
     latest = _latest_critiques(out_dir)
+    checked_images = {}
     for doc in docs:
         why = []
         if doc.get("run_id") and run_id and doc["run_id"] != run_id:
@@ -121,6 +135,11 @@ def status(out_dir: Path) -> tuple[list[dict], list[str]]:
                 now = latest.get(shot_id)
                 if not now or now.get("critique_sha256") != (was or {}).get("critique_sha256"):
                     why.append(f"{shot_id} has changed since")
+                    continue
+                if shot_id not in checked_images:
+                    checked_images[shot_id] = _reviewed_image_matches(out_dir, now)
+                if not checked_images[shot_id]:
+                    why.append(f"{shot_id}'s reviewed image is missing or changed")
             extra = sorted(set(latest) - set(doc["frames"]))
             if extra:
                 why.append("it does not cover " + ", ".join(extra))
@@ -164,6 +183,10 @@ def approve(out_dir: Path, by: str, what: str, note: str | None, at: str | None 
         if open_shots or not shot_ids:
             raise Stop("frames can be approved when every shot's latest critique is ACCEPT. Still open: "
                        + (", ".join(open_shots) or "every shot"))
+        unavailable = [s for s in shot_ids if not _reviewed_image_matches(out_dir, latest[s])]
+        if unavailable:
+            raise Stop("frames can be approved when their reviewed images match. Missing or changed: "
+                       + ", ".join(unavailable))
         doc["frames"] = {s: {k: latest[s][k] for k in ("round", "critique_ref", "critique_sha256")} for s in shot_ids}
     folder = out_dir / "approvals"
     folder.mkdir(exist_ok=True)
@@ -205,6 +228,23 @@ def selftest() -> int:
                        plan.is_file() and frames.is_file() and before == after))
         docs, errors = status(run)
         checks.append(("a fresh approval holds", len(docs) == 2 and not errors and all(d["holds"] for d in docs)))
+        reviewed = run / "frames" / "round-2" / "shot_02.png"
+        reviewed_bytes = reviewed.read_bytes()
+        reviewed.write_bytes(reviewed_bytes + b"changed")
+        by_what = {d["what"]: d for d in status(run)[0]}
+        checks.append(("an approval no longer holds when reviewed image bytes change",
+                       not by_what["frames"]["holds"] and by_what["plan"]["holds"]))
+        reviewed.unlink()
+        by_what = {d["what"]: d for d in status(run)[0]}
+        checks.append(("an approval no longer holds when a reviewed image is missing",
+                       not by_what["frames"]["holds"] and by_what["plan"]["holds"]))
+        try:
+            approve(run, "Dana Reyes", "frames", None)
+            refused = False
+        except Stop as stop:
+            refused = "shot_02" in str(stop)
+        checks.append(("frames cannot be approved when a reviewed image is missing", refused))
+        reviewed.write_bytes(reviewed_bytes)
         again = approve(run, "Dana Reyes", "plan", None, at="2026-01-31T09:00:00Z")
         checks.append(("a second approval in the same second gets its own file", again != plan and again.is_file()))
         try:

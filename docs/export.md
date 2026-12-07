@@ -101,7 +101,7 @@ It is a file you can play, send and judge the pacing from. It is made with hard 
 - A shot with a clip plays the clip, cut to the shot's length.
 - A shot with only a frame holds the frame. There is no motion on stills.
 - Clip sound is left out. `--music` lays one track under the whole cut and fades it out.
-- A shot with no frame yet is left out, and the report names it.
+- A shot with neither a clip nor a frame is left out, and the report names it.
 
 For the finished video, take the clips, `shots.json` and `text-overlays.json` into your
 editor. See [Connecting to video pipelines](connecting-to-video-pipelines.md).
