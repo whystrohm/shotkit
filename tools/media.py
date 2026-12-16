@@ -34,7 +34,10 @@ import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _shotkit import IMAGE_EXTS, SHOT_ID_RE, inside, iso_instant, load_json, sha256_file  # noqa: E402
+from _shotkit import (  # noqa: E402
+    IMAGE_EXTS, SHOT_ID_RE, Stop, inside, iso_instant, links_work, load_json, own_file, own_folder, own_place,
+    sha256_file,
+)
 
 PHOTO_EXTS = IMAGE_EXTS + ("heic", "heif", "tif", "tiff")
 CLIP_EXTS = ("mp4", "mov", "m4v", "webm")
@@ -44,10 +47,6 @@ WEB_CLIP = ("mp4", "mov", "m4v", "webm")
 THUMB_EDGE = 1024
 MEDIA_DIR = "media"
 INBOX = "inbox"
-
-
-class Stop(Exception):
-    """A problem to print as one line and exit on, not a traceback."""
 
 
 def have(tool: str) -> str | None:
@@ -194,7 +193,10 @@ def is_media(path: Path) -> bool:
 
 
 def load_media(out_dir: Path) -> dict:
-    doc, err = load_json(out_dir / MEDIA_DIR / "media.json")
+    path = out_dir / MEDIA_DIR / "media.json"
+    if not own_file(out_dir, path):
+        return {"version": 1, "sources": [], "items": []}
+    doc, err = load_json(path)
     if err or not isinstance(doc, dict):
         return {"version": 1, "sources": [], "items": []}
     doc.setdefault("items", [])
@@ -203,7 +205,7 @@ def load_media(out_dir: Path) -> dict:
 
 
 def save_media(out_dir: Path, doc: dict) -> None:
-    path = out_dir / MEDIA_DIR / "media.json"
+    path = own_place(out_dir, out_dir / MEDIA_DIR / "media.json")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
 
@@ -220,6 +222,7 @@ def scan(folder: Path, out_dir: Path) -> tuple[dict, list[dict]]:
         raise Stop(f"{folder} is not a folder")
     out_dir.mkdir(parents=True, exist_ok=True)
     out_resolved = out_dir.resolve()
+    thumbs = own_folder(out_dir, out_dir / MEDIA_DIR / "thumbs")
     doc = load_media(out_dir)
     by_hash = {item["sha256"]: item for item in doc["items"]}
     if str(folder) not in doc["sources"]:
@@ -246,15 +249,14 @@ def scan(folder: Path, out_dir: Path) -> tuple[dict, list[dict]]:
             "thumbs": [], "note": None, "shots": [],
         }
         next_id += 1
-        thumbs = out_dir / MEDIA_DIR / "thumbs"
         if kind == "photo":
-            if still(path, thumbs / f"{item['id']}.jpg"):
+            if still(path, own_place(out_dir, thumbs / f"{item['id']}.jpg")):
                 item["thumbs"] = [f"{MEDIA_DIR}/thumbs/{item['id']}.jpg"]
         else:
             length = info["duration_s"] or 0
             moments = [("a", 0.0), ("b", length / 2), ("c", max(length - 0.15, 0))] if length else [("a", 0.0)]
             for tag, at in moments:
-                if still(path, thumbs / f"{item['id']}_{tag}.jpg", at=at):
+                if still(path, own_place(out_dir, thumbs / f"{item['id']}_{tag}.jpg"), at=at):
                     item["thumbs"].append(f"{MEDIA_DIR}/thumbs/{item['id']}_{tag}.jpg")
         doc["items"].append(item)
         by_hash[digest] = item
@@ -283,6 +285,7 @@ def place(out_dir: Path, replace: bool = False) -> tuple[list[str], list[str]]:
     shots_doc, err = load_json(out_dir / "shots.json")
     if err or not isinstance(shots_doc, dict):
         raise Stop(err or "shots.json is not readable")
+    own_folder(out_dir, out_dir / MEDIA_DIR / "ends")
     doc = load_media(out_dir)
     items = {item["id"]: item for item in doc["items"]}
     for item in doc["items"]:
@@ -325,10 +328,10 @@ def place(out_dir: Path, replace: bool = False) -> tuple[list[str], list[str]]:
             if have_frame:
                 have_frame.unlink()
             if ext in WEB_PHOTO:
-                dest = frames / f"{shot_id}.{'jpg' if ext == 'jpeg' else ext}"
+                dest = own_place(out_dir, frames / f"{shot_id}.{'jpg' if ext == 'jpeg' else ext}")
                 shutil.copyfile(src, dest)
             else:
-                dest = frames / f"{shot_id}.jpg"
+                dest = own_place(out_dir, frames / f"{shot_id}.jpg")
                 if not still(src, dest, edge=None):
                     problems.append(f"{shot_id}: {src.name} needs converting to JPEG, and neither ffmpeg nor sips is here")
                     continue
@@ -344,7 +347,7 @@ def place(out_dir: Path, replace: bool = False) -> tuple[list[str], list[str]]:
         else:
             for path in old:
                 path.unlink()
-            shutil.copyfile(src, dest)
+            shutil.copyfile(src, own_place(out_dir, dest))
             done.append(f"{shot_id}: {item['id']} {src.name} -> {dest.relative_to(out_dir)}")
         start = float(source.get("in") or 0)
         length = item.get("duration_s") or 0
@@ -353,10 +356,10 @@ def place(out_dir: Path, replace: bool = False) -> tuple[list[str], list[str]]:
             frames.mkdir(parents=True, exist_ok=True)
             if have_frame:
                 have_frame.unlink()
-            if not still(src, frames / f"{shot_id}.jpg", at=start, edge=None):
+            if not still(src, own_place(out_dir, frames / f"{shot_id}.jpg"), at=start, edge=None):
                 problems.append(f"{shot_id}: no ffmpeg here, so the clip has no still for the board or the check")
         if end:
-            still(src, out_dir / MEDIA_DIR / "ends" / f"{shot_id}.jpg", at=max(end - 0.15, 0), edge=None)
+            still(src, own_place(out_dir, out_dir / MEDIA_DIR / "ends" / f"{shot_id}.jpg"), at=max(end - 0.15, 0), edge=None)
     save_media(out_dir, doc)
     return (done, problems)
 
@@ -374,14 +377,15 @@ def safe_name(name: str) -> str | None:
 
 
 def inbox_path(out_dir: Path, name: str) -> Path | None:
+    """A free place in media/inbox/ for a dropped file, or None when it is no photo or clip."""
     cleaned = safe_name(name)
     if cleaned is None:
         return None
-    inbox = out_dir / MEDIA_DIR / INBOX
+    inbox = own_folder(out_dir, out_dir / MEDIA_DIR / INBOX)
     inbox.mkdir(parents=True, exist_ok=True)
     dest = inbox / cleaned
     stem, suffix, n = dest.stem, dest.suffix, 2
-    while dest.exists():
+    while dest.exists() or dest.is_symlink():  # a link to nothing is a name that is taken
         dest = inbox / f"{stem}-{n}{suffix}"
         n += 1
     return dest
@@ -507,6 +511,50 @@ def selftest() -> int:
         first = inbox_path(out, "a.jpg")
         first.write_bytes(b"x")
         checks.append(("an upload never overwrites another", inbox_path(out, "a.jpg").name == "a-2.jpg"))
+
+        # links planted in a run folder that came from someone else
+        if links_work(Path(tmp)):
+            away = Path(tmp) / "away"
+            away.mkdir()
+            (away / "victim.json").write_text("KEEP")
+            (away / "victim.jpg").write_text("KEEP")
+
+            def stops(call) -> bool:
+                try:
+                    call()
+                    return False
+                except Stop as stop:
+                    return "link out" in str(stop)
+
+            def planted(name: str) -> Path:
+                folder = Path(tmp) / name
+                (folder / "media").mkdir(parents=True)
+                return folder
+
+            whole = Path(tmp) / "whole"
+            whole.mkdir()
+            (whole / "media").symlink_to(away, target_is_directory=True)
+            box = planted("box")
+            (box / "media" / "inbox").symlink_to(away, target_is_directory=True)
+            small = planted("small")
+            (small / "media" / "thumbs").symlink_to(away, target_is_directory=True)
+            checks.append(("an upload or a scan stops at a media folder that is a link out", all((
+                stops(lambda: inbox_path(whole, "b.jpg")), stops(lambda: inbox_path(box, "b.jpg")),
+                stops(lambda: save_media(whole, {"items": []})), stops(lambda: scan(shoot, whole)), stops(lambda: scan(shoot, small)),
+            ))))
+            dead = planted("dead")
+            (dead / "media" / "inbox").mkdir()
+            (dead / "media" / "inbox" / "b.jpg").symlink_to(away / "new.jpg")
+            checks.append(("an upload does not go through a link to nothing", inbox_path(dead, "b.jpg").name == "b-2.jpg"))
+            (dead / "media" / "media.json").symlink_to(away / "victim.json")
+            (dead / "media" / "thumbs").mkdir()
+            (dead / "media" / "thumbs" / "m01.jpg").symlink_to(away / "victim.jpg")
+            scan(shoot, dead)
+            checks.append(("a list or a thumbnail that is a link out is replaced, not written through",
+                           not (dead / "media" / "media.json").is_symlink() and len(load_media(dead)["items"]) > 0
+                           and not (dead / "media" / "thumbs" / "m01.jpg").is_symlink()))
+            checks.append(("nothing outside the run folder changed", sorted(p.name for p in away.iterdir()) == ["victim.jpg", "victim.json"]
+                           and all(p.read_text() == "KEEP" for p in away.iterdir())))
 
     failed = [name for name, ok in checks if not ok]
     for name, ok in checks:

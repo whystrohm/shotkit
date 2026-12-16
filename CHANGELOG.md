@@ -4,6 +4,43 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [3.10.1] - 2026-12-16
+
+A security fix for run folders that come from someone else, and two fixes to the rough cut
+and to frame approvals. Those two were on `main` from 6 December under the 3.10.0 number,
+so a plugin installed before then did not get them. The new number is what makes the
+plugin update.
+
+### Security
+
+- **The tools no longer write or clear anything through a link that leaves the run folder.**
+  A run folder from someone else could hold a planted link, and dropping a photo, moving
+  text, scanning or placing media, exporting, approving, drawing a design card or saving a
+  board or a preview could then change files outside it. A folder that is a link out now
+  stops the tool with one line, before anything is made. A link under the name of a file
+  a tool makes is removed, and a real file is written in its place. A `text-overlays.json`
+  or `run.json` that is a link out is left as it is, and the board says why the text did
+  not move. A folder you made yourself has no such links. `--out` with a path of your own
+  still goes where you send it.
+
+### Fixed
+
+- **The rough cut keeps a shot that has a clip and no still.** Before, `sk export cut`
+  left that shot out. A shot is now left out only when it has neither, and the report
+  names it.
+- **An approval of the frames checks the pictures themselves.** It holds only while each
+  picture is still the one its check looked at. If a picture was replaced or is missing,
+  `sk validate` and the board say the approval no longer holds, and the frames cannot be
+  approved until that shot is checked again. Before, only the written check was compared.
+
+### Changed
+
+- A critique with no `image_sha256`, which means one in the format from before 3.0,
+  cannot back an approval of the frames. Check those frames again first. An approval of
+  the plan is not affected.
+- The README opens its examples with The Path, one real run from the brief to the cut,
+  and the Canvas download points at the latest release.
+
 ## [3.10.0] - 2026-12-01
 
 Sketch first: a long piece is sketched in pencil, shot by shot, before any frame is made,

@@ -47,6 +47,10 @@ install from `main`. Canvas is a separate download on the Releases page.
   leaves the folder. A plan names such a file by a plain relative path. Anything
   else is treated as missing. To keep a run on another disk, link the whole run
   folder, not a folder or a file inside it.
+- **Where the tools write.** Inside the run folder, and nowhere else through a link
+  in it: a folder that is a link out stops the tool, and a link under the name of a
+  file it makes is replaced by the file. A page you send elsewhere with `--out`
+  goes where you say.
 - **Run folders from someone else.** The rule above is what keeps a stranger's
   folder from getting your files into a board, a preview, a deck or an upload.
   Two things it does not cover: `media.json` can name a photo or a clip anywhere

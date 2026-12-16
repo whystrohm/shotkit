@@ -50,7 +50,7 @@ from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import board  # noqa: E402
-from _shotkit import HEX_RE, csv_cell  # noqa: E402
+from _shotkit import HEX_RE, Stop, csv_cell, links_work, own_folder, own_place  # noqa: E402
 
 SIZES = {
     "9x16": (1080, 1920), "4x5": (1080, 1350), "1x1": (1080, 1080), "16x9": (1920, 1080),
@@ -60,8 +60,13 @@ WHAT = ("stills", "deck", "cut", "edit")
 FPS = 30
 
 
-class Stop(Exception):
-    """A problem to print as one line and exit on, not a traceback."""
+def fresh_folder(root: Path, folder: Path) -> Path:
+    """An empty folder in the run. An earlier one is cleared; a link under its name is removed, not followed."""
+    own_place(root, folder)
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
+    return folder
 
 
 # --------------------------------------------------------------------------
@@ -195,10 +200,7 @@ def make_stills(page: Page, dest: Path, sizes: list[str]) -> dict:
         raise Stop("no shot has a frame yet, so there is nothing to export")
     jobs = []
     for size in sizes:
-        folder = dest / f"stills-{size}"
-        if folder.exists():
-            shutil.rmtree(folder)
-        folder.mkdir(parents=True)
+        folder = fresh_folder(page.out_dir, dest / f"stills-{size}")
         for shot in shots:
             jobs.append((shot["id"], folder / f"{shot['id']}.png", SIZES[size]))
     done = page.shoot_all(jobs)
@@ -206,7 +208,7 @@ def make_stills(page: Page, dest: Path, sizes: list[str]) -> dict:
     if failed:
         raise Stop(f"the browser at {page.browser} did not return a picture, so no stills were made. "
                    "Open that browser once by hand, or set SHOTKIT_BROWSER to another one, and run this again.")
-    archive = dest / "stills.zip"
+    archive = own_place(page.out_dir, dest / "stills.zip")
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_STORED) as zf:
         for _, path, _ in jobs:
             zf.write(path, str(path.relative_to(dest)))
@@ -1376,7 +1378,7 @@ def make_deck(page: Page, dest: Path, scratch: Path) -> dict:
     s.notes += [f"{name} type: {board.css_family(spec) or spec}." for name, spec, _ in faces if spec]
     s.notes += [f"{name}: {words.scrub(value)}" for name, value in fields]
 
-    out = dest / "storyboard.pptx"
+    out = own_place(page.out_dir, dest / "storyboard.pptx")
     write_pptx(out, slides, title, str(data["rendered_at"]), theme_xml(c, display, body), master_xml(c))
     return {"file": str(out), "slides": len(slides), "with_text": True,
             "missing": [x["id"] for x in shots if not x["frames"]]}
@@ -1462,7 +1464,7 @@ def make_cut(page: Page, dest: Path, scratch: Path, music: Path | None) -> dict:
     listing = work / "list.txt"
     listing.write_text("".join(f"file '{seg.as_posix()}'\n" for seg, _ in segments), encoding="utf-8")
     total = round(sum(length for _, length in segments), 3)
-    out = dest / "rough-cut.mp4"
+    out = own_place(page.out_dir, dest / "rough-cut.mp4")
     cmd = [ffmpeg, "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing)]
     if music:
         fade_at = max(0.0, total - 0.6)
@@ -1515,10 +1517,7 @@ def make_edit(page: Page, dest: Path) -> dict:
     shots = [s for s in page.shots if isinstance(s.get("start"), (int, float)) and isinstance(s.get("end"), (int, float))]
     if not shots:
         raise Stop("there is no timed plan in this folder yet, so there is nothing to hand off")
-    folder = dest / "edit"
-    if folder.exists():
-        shutil.rmtree(folder)
-    folder.mkdir(parents=True)
+    folder = fresh_folder(page.out_dir, dest / "edit")
     title = page.data["project"].get("title") or "Storyboard"
 
     # 1. The shot list, in a crew's words.
@@ -1567,7 +1566,7 @@ def make_edit(page: Page, dest: Path) -> dict:
         lines.append("")
     (folder / "cut.edl").write_text("\n".join(lines), encoding="utf-8")
 
-    archive = dest / "edit.zip"
+    archive = own_place(page.out_dir, dest / "edit.zip")
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
         for path in sorted(folder.iterdir()):
             zf.write(path, f"edit/{path.name}")
@@ -1591,7 +1590,7 @@ def export(out_dir: Path, what: list[str], sizes: list[str] | None = None, music
     out_dir = out_dir.resolve()
     if not (out_dir / "shots.json").is_file():
         raise Stop(f"no shots.json in {out_dir}")
-    dest = out_dir / "export"
+    dest = own_folder(out_dir, out_dir / "export")
     dest.mkdir(exist_ok=True)
     asked = what or list(WHAT)
     report: dict = {"folder": str(dest), "skipped": []}
@@ -1771,6 +1770,32 @@ def selftest() -> int:
         except OSError:
             pass  # no links on this system
         checks.append(("a frame that is a link out of the run folder never reaches the deck", deck_ok))
+
+        # links planted where an export is written: the whole folder, one folder in it, one file
+        away = Path(tmp) / "away"
+        (away / "edit").mkdir(parents=True)
+        (away / "edit" / "mine.txt").write_text("KEEP")
+        (away / "edit.zip").write_text("KEEP")
+        kept_before = sorted(str(p.relative_to(away)) for p in away.rglob("*"))
+        out_ok = True
+        if links_work(Path(tmp)):
+            shutil.rmtree(linked / "export", ignore_errors=True)
+            (linked / "export").symlink_to(away, target_is_directory=True)
+            try:
+                export(linked, ["edit"], browser=None)
+                out_ok = False
+            except Stop as stop:
+                out_ok = "link out" in str(stop)
+            (linked / "export").unlink()
+            (linked / "export").mkdir()
+            (linked / "export" / "edit").symlink_to(away / "edit", target_is_directory=True)
+            (linked / "export" / "edit.zip").symlink_to(away / "edit.zip")
+            export(linked, ["edit"], browser=None)
+            out_ok = (out_ok and not (linked / "export" / "edit").is_symlink() and not (linked / "export" / "edit.zip").is_symlink()
+                      and (linked / "export" / "edit" / "cut.edl").is_file())
+        out_ok = (out_ok and kept_before == sorted(str(p.relative_to(away)) for p in away.rglob("*"))
+                  and (away / "edit" / "mine.txt").read_text() == "KEEP" and (away / "edit.zip").read_text() == "KEEP")
+        checks.append(("an export clears and writes nothing through a link out of the run folder", out_ok))
         import csv as _csv
         import json as _json
         formula = Path(tmp) / "formula"

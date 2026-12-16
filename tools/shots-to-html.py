@@ -58,6 +58,8 @@ from _shotkit import (
     parse_font_spec,
     parse_palette,
     parse_typography,
+    Stop,
+    own_page,
     round_dirs,
     sha256_file,
     sketch_spec,
@@ -847,7 +849,11 @@ def main() -> int:
     context, warnings = build_context(out_dir, args)
     html_out = render(read_template("preview.html.tpl"), context)
 
-    out_path = out_dir / args.out
+    try:
+        out_path = own_page(out_dir, args.out)
+    except Stop as stop:
+        print(f"ERROR: {stop}")
+        return 1
     out_path.write_text(html_out, encoding="utf-8")
     print(f"  wrote {out_path}")
     for warn in warnings:
