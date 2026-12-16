@@ -17,8 +17,8 @@ Use the Claude Code plugin or try Canvas on your Mac.</p>
 <p align="center">
   <a href="https://whystrohm.com/shotkit"><strong>Full tour</strong></a> ·
   <a href="#try-canvas">Try Canvas</a> ·
-  <a href="https://whystrohm.com/blog/shotkit-canvas-one-real-run">Watch a real run</a> ·
-  <a href="https://whystrohm.com/shotkit/examples/whystrohm-how-we-work/board.html">Open its board</a> ·
+  <a href="https://whystrohm.com/shotkit#run">Watch a real run</a> ·
+  <a href="https://whystrohm.com/shotkit/examples/stortebeker/board.html">Open its board</a> ·
   <a href="#install">Claude Code</a> ·
   <a href="#use-canvas-from-codex">Codex</a> ·
   <a href="https://whystrohm.com/apply">Plan a shoot with WhyStrohm</a>
@@ -233,14 +233,22 @@ board is online, and anything you choose to send to GoHighLevel. [Security and d
 
 ## Examples
 
-Real WhyStrohm runs. Each picture opens the film or its live board.
+Real WhyStrohm runs. Each picture opens the film.
 
-| The Tools Change · a one-minute film | One real run · brief to cut |
+<p align="center"><a href="https://whystrohm.com/shotkit#run"><img src="docs/images/the-path-run.webp" alt="The Path, one real Shotkit run: SHOTKIT, 347 stills, a burst of the trailer, 16 takes, then the check sends one shot back four times until the crowd holds eleven different men." width="100%"></a></p>
+
+**The Path · one real run, brief to cut.** The film follows our entry for FLUX: In Production,
+run by Black Forest Labs and Encode Club: a 65.5 second trailer, planned and checked in Shotkit.
+347 stills, 177 clips, 106 edits, 40 versions of the cut. Every still and clip is FLUX. The
+plan, the lock pictures and every check sat on one board, and only the misses were made again.
+[Watch it, 1:46, sound on](https://whystrohm.com/shotkit#run) ·
+[Open the board](https://whystrohm.com/shotkit/examples/stortebeker/board.html) ·
+[The full run](https://whystrohm.com/blog/shotkit-full-run-flux-trailer)
+
+| The Tools Change · a one-minute film | STÖRTEBEKER · the trailer |
 |---|---|
-| [![The Tools Change: hand stencils on a cave wall, in copper, with the title](docs/images/the-tools-change.jpg)](https://whystrohm.com/films/the-tools-change) | [![A ball rolls through one real Shotkit run in 3D: brief, plan, approve, check, remake, cut.](docs/images/example-run-roll.jpg)](https://whystrohm.com/films) |
-| 25 shots planned and sketched first, the misses remade, archive placed. [The breakdown](https://whystrohm.com/blog/how-to-make-a-company-overview-video) | The plan, the approved price, the check that sent three shots back, the remake and the cut. [Open its board](https://whystrohm.com/shotkit/examples/whystrohm-how-we-work/board.html) |
-| **How we work** · made in Canvas · 16:9 | **Media Tsunami** · 16:9 |
-| [![The How we work board](docs/images/example-whystrohm-how-we-work.jpg)](https://whystrohm.com/shotkit/examples/whystrohm-how-we-work/board.html) | [![The Media Tsunami board](docs/images/example-whystrohm-media-tsunami.jpg)](https://whystrohm.com/shotkit/examples/whystrohm-media-tsunami/board.html) |
+| [![The Tools Change: hand stencils on a cave wall, in copper, with the title](docs/images/the-tools-change.jpg)](https://whystrohm.com/films/the-tools-change) | [![STÖRTEBEKER. The Eleventh Man: a hooded man holds a sword up into the sun](docs/images/stortebeker-trailer.jpg)](https://www.youtube.com/watch?v=An-RaPlSnHc) |
+| 25 shots planned and sketched first, the misses remade, archive placed. [The breakdown](https://whystrohm.com/blog/how-to-make-a-company-overview-video) | What the run made: a 21:9 trailer, 65 shots cut from 52 clips. [Watch the trailer](https://www.youtube.com/watch?v=An-RaPlSnHc) |
 
 Films contain flashing images. Made with Shotkit, plus WhyStrohm post work.
 

@@ -24,15 +24,9 @@
 
 ![在 Canvas 中录制的八个步骤：打开 Canvas 并选择从哪里开始；从网站添加品牌；用一句话要一支视频；计划出现在看板上；先看报价并确认；审查检查每一帧；移动镜头并添加备注；剪出每种尺寸。](docs/images/canvas-tour.webp)
 
-**WhyStrohm：一次真实流程，做成影片。** 简报、规划、批准价格、检查退回三个镜头、重做、剪辑。由 Shotkit 制作，后期由 WhyStrohm 完成。[观看有声版和每种尺寸](https://whystrohm.com/films)（含闪烁画面） · [打开看板](https://whystrohm.com/shotkit/examples/whystrohm-how-we-work/board.html)
+<p align="center"><a href="https://whystrohm.com/shotkit#run"><img src="docs/images/the-path-run.webp" alt="The Path，一次真实的 Shotkit 运行：SHOTKIT，347 张静帧，一段预告片，一个镜头的 16 条，然后检查把同一个镜头退回四次，直到人群里是十一个不同的人。" width="100%"></a></p>
 
-[![一个球在 3D 中滚过一次真实的 Shotkit 流程：简报、规划、批准、检查、重做、剪辑。](docs/images/example-run-roll.jpg)](https://whystrohm.com/films)
-
-两个真实的 WhyStrohm 案例，点击图片打开在线看板。
-
-| How we work · 在 Canvas 中完成 · 16:9 | Media Tsunami · 16:9 |
-|---|---|
-| [![How we work 看板](docs/images/example-whystrohm-how-we-work.jpg)](https://whystrohm.com/shotkit/examples/whystrohm-how-we-work/board.html) | [![Media Tsunami 看板](docs/images/example-whystrohm-media-tsunami.jpg)](https://whystrohm.com/shotkit/examples/whystrohm-media-tsunami/board.html) |
+**The Path：一次真实运行，从简报到剪辑。** 这部影片记录了我们为 FLUX: In Production（由 Black Forest Labs 和 Encode Club 举办）制作参赛作品的过程：一支 65.5 秒的预告片，在 Shotkit 中规划和检查。347 张静帧，177 段片段，106 次修改，40 版剪辑。每张静帧和每段片段都由 FLUX 生成。计划、锁定图片和每一次检查都在同一块看板上，只重做没通过的镜头。[观看影片（1:46，有声）](https://whystrohm.com/shotkit#run) · [打开看板](https://whystrohm.com/shotkit/examples/stortebeker/board.html) · [完整流程（英文）](https://whystrohm.com/blog/shotkit-full-run-flux-trailer)
 
 六个 Claude 技能加一组小工具，由 [WhyStrohm](https://whystrohm.com) 开发。
 Apache 2.0 开源，免费。仓库里不带任何密钥。
@@ -64,7 +58,7 @@ Shotkit 插件负责规划镜头、检查画面并生成粗剪。Canvas 支持�
 
 ## 试用 Canvas
 
-可以先看[一次真实运行](https://whystrohm.com/blog/shotkit-canvas-one-real-run)和[它的看板](https://whystrohm.com/shotkit/examples/whystrohm-how-we-work/board.html)。
+可以先看[一次真实的 Canvas 运行](https://whystrohm.com/blog/shotkit-canvas-one-real-run)和[它的看板](https://whystrohm.com/shotkit/examples/whystrohm-how-we-work/board.html)。
 
 目前 Mac 下载版为 Canvas 3.8.1，`main` 分支的 Claude Code 插件为 3.10.0。
 从 [Canvas 下载页](https://github.com/whystrohm/shotkit/releases/tag/v3.9.0) 的 **Assets** 下载
