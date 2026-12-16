@@ -412,6 +412,64 @@ def own_file(root: Path, path: Path) -> bool:
         return False
 
 
+class Stop(Exception):
+    """A problem to print as one line and exit on, not a traceback."""
+
+
+def own_folder(root: Path, folder: Path) -> Path:
+    """
+    A folder a tool is about to write in or clear, once it is known to be in the run.
+
+    A run folder can come from someone else with a link planted in it. Asked before
+    anything is made, so a link that leads out stops the tool with nothing changed.
+    """
+    try:
+        ours = folder.resolve() == root.resolve() or inside(root, folder)
+    except (OSError, ValueError, RuntimeError):
+        ours = False
+    if not ours:
+        try:
+            name = folder.relative_to(root)
+        except ValueError:
+            name = folder
+        raise Stop(f"{name} is a link out of this run folder, so nothing was written there. Remove the link and run this again.")
+    return folder
+
+
+def own_place(root: Path, path: Path) -> Path:
+    """
+    Where a tool may write a file of this run: its folder is in the run, and a link that
+    sits under the file's own name is removed, so the write makes a file and never goes
+    through the link.
+    """
+    own_folder(root, path.parent)
+    if path.is_symlink():
+        path.unlink()
+    return path
+
+
+def links_work(folder: Path) -> bool:
+    """Whether this computer lets a test make a link. Windows may not."""
+    probe = folder / "link-probe"
+    try:
+        probe.symlink_to(folder, target_is_directory=True)
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
+
+def own_page(root: Path, name: str) -> Path:
+    """
+    Where a page goes. A name in the run folder is held to own_place. A path typed with
+    --out that leads elsewhere is the person's own choice, and is left as it is.
+    """
+    path = root / name
+    if Path(name).is_absolute() or ".." in Path(name).parts:
+        return path
+    return own_place(root, path)
+
+
 def is_picture(path: Path) -> bool:
     """Whether a file is named as a picture the tools embed: PNG, JPEG or WebP."""
     return path.suffix.lstrip(".").lower() in IMAGE_EXTS

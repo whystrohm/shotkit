@@ -31,15 +31,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shotkit import (  # noqa: E402
-    ISO_INSTANT_RE, RUN_ID_RE, critique_paths, iso_instant, load_json, own_file, sha256_file,
+    ISO_INSTANT_RE, RUN_ID_RE, Stop, critique_paths, iso_instant, links_work, load_json, own_file, own_folder,
+    sha256_file,
 )
 
 WHAT = ("plan", "frames")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
-
-
-class Stop(Exception):
-    """A problem to print as one line and exit on, not a traceback."""
 
 
 def _latest_critiques(out_dir: Path) -> dict[str, dict]:
@@ -188,12 +185,12 @@ def approve(out_dir: Path, by: str, what: str, note: str | None, at: str | None 
             raise Stop("frames can be approved when their reviewed images match. Missing or changed: "
                        + ", ".join(unavailable))
         doc["frames"] = {s: {k: latest[s][k] for k in ("round", "critique_ref", "critique_sha256")} for s in shot_ids}
-    folder = out_dir / "approvals"
+    folder = own_folder(out_dir, out_dir / "approvals")
     folder.mkdir(exist_ok=True)
     stamp = re.sub(r"[-:]", "", doc["at"])
     path = folder / f"{stamp}-{what}.json"
     n = 2
-    while path.exists():
+    while path.exists() or path.is_symlink():
         path = folder / f"{stamp}-{what}-{n}.json"
         n += 1
     path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -282,6 +279,19 @@ def selftest() -> int:
         except Stop as stop:
             refused = "shot_02" in str(stop)
         checks.append(("frames are not approved while a shot is still open", refused))
+
+        away = Path(tmp) / "away"
+        away.mkdir()
+        shutil.rmtree(run / "approvals", ignore_errors=True)
+        kept = True
+        if links_work(Path(tmp)):
+            (run / "approvals").symlink_to(away, target_is_directory=True)
+            try:
+                approve(run, "Dana Reyes", "plan", None)
+                kept = False
+            except Stop as stop:
+                kept = "link out" in str(stop) and not any(away.iterdir())
+        checks.append(("an approval is not written through a link out of the run folder", kept))
 
     ok = True
     for label, passed in checks:

@@ -41,7 +41,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shotkit import (  # noqa: E402
-    own_file,
+    Stop, links_work, own_file, own_place,
     SHOT_ID_RE,
     folder_ref,
     HEX_RE, REPO_ROOT, as_overlay_ids, critique_paths, load_json, parse_font_spec, parse_palette,
@@ -74,10 +74,6 @@ KINDS = {
 }
 TONES = ("good", "warn", "bad")
 DEFAULTS = {"bg": "#0E0F12", "ink": "#F3F2EE", "acc": "#FF5A2B", "mut": "#8A9099", "rule": "#262A31"}
-
-
-class Stop(Exception):
-    """A problem to print as one line and exit on, not a traceback."""
 
 
 def luminance(hex_val: str) -> float:
@@ -213,11 +209,12 @@ def fonts_css(out_dir: Path, body: str, web_fonts: bool = True) -> tuple[str, st
     head = f"/* {body} */\n"
     # The cache goes into a style element as it is. What this tool writes there has no
     # "<" and no address but embedded font data, so a cache with either is not ours.
-    if cache.is_file() and cache.read_text(encoding="utf-8").startswith(head) and own_stylesheet(cache.read_text(encoding="utf-8")):
+    if own_file(out_dir, cache) and cache.read_text(encoding="utf-8").startswith(head) and own_stylesheet(cache.read_text(encoding="utf-8")):
         return cache.read_text(encoding="utf-8"), "brand"
     css = fetch_fonts(body)
     if not css or not own_stylesheet(head + css):
         return "", "system"
+    own_place(out_dir, cache)
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(head + css, encoding="utf-8")
     return head + css, "brand"
@@ -296,7 +293,7 @@ def draw(out_dir: Path, browser: str | None = "find", into: Path | None = None, 
             if into:
                 dest = into / f"{shot_id}.png"
             else:
-                dest = out_dir / "frames" / f"round-{target_round(out_dir, shot_id)}" / f"{shot_id}.png"
+                dest = own_place(out_dir, out_dir / "frames" / f"round-{target_round(out_dir, shot_id)}" / f"{shot_id}.png")
             dest.parent.mkdir(parents=True, exist_ok=True)
             if not shoot(browser, page, dest, size, scratch):
                 raise Stop(f"the browser at {browser} did not return a picture for {shot_id}. Open that browser once by "
@@ -313,7 +310,7 @@ def draw(out_dir: Path, browser: str | None = "find", into: Path | None = None, 
         "frames": frames,
     }
     if not into:
-        (out_dir / RECEIPT).write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+        own_place(out_dir, out_dir / RECEIPT).write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     return receipt
 
 
@@ -396,6 +393,19 @@ def selftest() -> int:
         except Stop as stop:
             refused = "Chrome" in str(stop)
         checks.append(("with no browser it stops with the reason", refused))
+        away = Path(tmp) / "away"
+        away.mkdir()
+        design_ok = True
+        if links_work(Path(tmp)):
+            shutil.rmtree(run / "frames", ignore_errors=True)
+            (run / "frames").symlink_to(away, target_is_directory=True)
+            try:
+                draw(run, browser="/no/browser", web_fonts=False)
+                design_ok = False
+            except Stop as stop:
+                design_ok = "link out" in str(stop) and not any(away.iterdir())
+            (run / "frames").unlink()
+        checks.append(("a card is not drawn through a link out of the run folder", design_ok))
         if find_browser():
             try:
                 receipt = draw(run, web_fonts=False)

@@ -44,13 +44,16 @@ from _shotkit import (
     REPO_ROOT,
     SHOT_ID_RE,
     SKETCH_TEMPLATE,
+    Stop,
     TEXT_ID_RE,
     as_overlay_ids,
     capability_map,
     folder_ref,
     inside,
     is_picture,
+    links_work,
     own_file,
+    own_page,
     is_unconfigured,
     iso_instant,
     load_json,
@@ -1363,9 +1366,9 @@ def save_frame(out_dir: Path, shot_id: str, content_type: str, body: bytes) -> t
                      f"frame for round {target + 1}."
         })
     directory = out_dir / "frames" / f"round-{target}"
-    directory.mkdir(parents=True, exist_ok=True)
     if not inside(out_dir, directory / "x"):
         return (409, {"error": f"frames/round-{target} is a link out of this folder, so nothing was written there."})
+    directory.mkdir(parents=True, exist_ok=True)
     for old in IMAGE_EXTS:
         stale = directory / f"{shot_id}.{old}"
         if stale.exists() or stale.is_symlink():
@@ -1395,7 +1398,10 @@ def move_overlay(out_dir: Path, overlay_id: str, position) -> tuple[int, dict]:
         position = {"x": round(float(x), 1), "y": round(float(y), 1)}
     elif position not in NAMED_POSITIONS:
         return (400, {"error": "not a position"})
-    path = out_dir / "text-overlays.json"
+    path, run_path = out_dir / "text-overlays.json", out_dir / "run.json"
+    for file in (path, run_path):
+        if file.is_symlink() and not own_file(out_dir, file):
+            return (409, {"error": f"{file.name} is a link out of this folder, so the text was not moved."})
     doc, err = load_json(path)
     if err or not isinstance(doc, dict):
         return (404, {"error": "text-overlays.json is not readable"})
@@ -1404,7 +1410,6 @@ def move_overlay(out_dir: Path, overlay_id: str, position) -> tuple[int, dict]:
         return (404, {"error": f"{overlay_id} is not in text-overlays.json"})
     target["position"] = position
     path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    run_path = out_dir / "run.json"
     run_doc, run_err = load_json(run_path)
     if not run_err and isinstance(run_doc, dict) and isinstance(run_doc.get("inputs"), dict) \
             and run_doc["inputs"].get("text_overlays_sha256"):
@@ -1591,7 +1596,12 @@ def make_server(out_dir: Path, port: int, web_fonts: bool = True):
 
             name = (parse_qs(url.query).get("name") or [""])[0]
             length = self.body_length()
-            dest = media_tool.inbox_path(root, name)
+            try:
+                dest = media_tool.inbox_path(root, name)
+                media_tool.own_folder(root, root / media_tool.MEDIA_DIR / "thumbs")
+            except Stop as stop:
+                self.send(409, json.dumps({"error": str(stop)}).encode(), "application/json")
+                return
             if dest is None:
                 self.send(415, b'{"error":"use a photo (PNG, JPEG, WebP, HEIC, TIFF) or a clip (MP4, MOV, M4V, WebM)"}', "application/json")
                 return
@@ -1599,7 +1609,7 @@ def make_server(out_dir: Path, port: int, web_fonts: bool = True):
                 self.send(413, b'{"error":"the file is empty or over 2 GB"}', "application/json")
                 return
             left = length
-            with dest.open("wb") as fh:
+            with dest.open("xb") as fh:  # a new file, never one that is there or a link to one
                 while left > 0:
                     block = self.rfile.read(min(1 << 20, left))
                     if not block:
@@ -1706,7 +1716,7 @@ def script_parses(page: str) -> bool | None:
     node = shutil.which("node")
     if not node:
         return None
-    blocks = re.findall(r"<script(?![^>]*json)[^>]*>(.*?)</script>", page, re.S)
+    blocks = re.findall(r"<script(?![^>]*json)[^>]*>(.*?)</script[^>]*>", page, re.S | re.I)
     with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as handle:
         handle.write(max(blocks, key=len) if blocks else "")
     try:
@@ -1730,6 +1740,26 @@ def sketch_draws(specs: list) -> bool | None:
         return False
     out = json.loads(run.stdout or "[]")
     return len(out) == len(specs) and all(x.startswith("<svg") and "<path" in x for x in out)
+
+
+def upload_status(run_dir: Path, name: str, body: bytes) -> int:
+    """What the live board answers when a photo is dropped on it."""
+    import http.client
+    import threading
+
+    server = make_server(run_dir, 47340, web_fonts=False)
+    if server is None:
+        return 0
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        conn.request("POST", f"/__media?name={name}", body, {"Origin": f"http://127.0.0.1:{port}"})
+        return conn.getresponse().status
+    finally:
+        conn.close()
+        server.shutdown()
+        server.server_close()
 
 
 def served_checks(run_dir: Path, links_fonts: bool) -> list[tuple[str, bool]]:
@@ -1989,7 +2019,7 @@ def selftest() -> int:
     # the live board, asked the way a browser, another site and a broken client would ask
     served_dir = own_tmp / "served"
     shutil.copytree(worked, served_dir)
-    served = served_checks(served_dir, links_fonts="fonts.googleapis.com" in html_a)
+    served = served_checks(served_dir, links_fonts='href="https://fonts.googleapis.com/' in html_a)
     # an overlay whose id is a path is not an overlay
     odd_ov = json.loads((served_dir / "text-overlays.json").read_text())
     odd_ov["overlays"].append(dict(odd_ov["overlays"][0], id="../../x"))
@@ -2049,6 +2079,35 @@ def selftest() -> int:
         link_ok = base64.b64encode(b"\x89PNG-OUTSIDE-BYTES").decode() not in link_html
     except OSError:
         pass  # no links on this system
+    # links planted where the live board writes
+    planted_ok = page_ok = True
+    if links_work(own_tmp):
+        away = own_tmp / "away"
+        away.mkdir()
+        kept_files = {}
+        for name in ("text-overlays.json", "run.json", "board.html"):
+            (away / name).write_text((worked / name).read_text() if (worked / name).exists() else "KEEP")
+            kept_files[name] = (away / name).read_text()
+        overlay_id = json.loads((worked / "text-overlays.json").read_text())["overlays"][0]["id"]
+        for name in ("text-overlays.json", "run.json"):
+            moved = own_tmp / f"moved-{name}"
+            shutil.copytree(worked, moved)
+            (moved / name).unlink()
+            (moved / name).symlink_to(away / name)
+            before = (moved / "text-overlays.json").read_text()
+            planted_ok = planted_ok and move_overlay(moved, overlay_id, "center")[0] == 409 and (moved / "text-overlays.json").read_text() == before
+        dropped = own_tmp / "dropped"
+        shutil.copytree(worked, dropped)
+        shutil.rmtree(dropped / "frames")
+        shutil.rmtree(dropped / "critiques")
+        (dropped / "frames").symlink_to(away, target_is_directory=True)
+        planted_ok = planted_ok and save_frame(dropped, "shot_01", "image/png", b"\x89PNGx")[0] == 409
+        (dropped / "media").symlink_to(away, target_is_directory=True)
+        planted_ok = planted_ok and upload_status(dropped, "a.png", b"\x89PNG\r\n\x1a\nx") == 409
+        (dropped / "board.html").unlink(missing_ok=True)
+        (dropped / "board.html").symlink_to(away / "board.html")
+        page_ok = own_page(dropped, "board.html") == dropped / "board.html" and not (dropped / "board.html").is_symlink()
+        planted_ok = planted_ok and {p.name: p.read_text() for p in away.iterdir()} == kept_files
     # a check that recorded what the frame was held against
     (long_dir / "critiques" / "round-1").mkdir(parents=True)
     (long_dir / "critiques" / "round-1" / "shot_013.critique.json").write_text(json.dumps({
@@ -2153,6 +2212,8 @@ def selftest() -> int:
         ("an overlay whose id is a path is dropped, and the board says the shot's overlay is missing",
          all(o["id"] != "../../x" for sh in odd_board["shots"] for o in sh["overlays"]) and any("../../x" in w for w in odd_warn)),
         ("a frame that is a link out of the run folder is never embedded in a portable board", link_ok),
+        ("a dropped file or a moved line of text is never written through a link out of the run folder", planted_ok),
+        ("a page saved under a planted link replaces the link", page_ok),
         ("a hidden file such as .env is never taken as the brand lock", "SECRET-IN-ENV" not in hidden_html),
         ("a hidden file, a file in a hidden folder and a folder are never a run's own file", hidden_rule),
         ("a round folder that is a link out of the run folder is not a round, and its files are not listed", listed_ok),
@@ -2228,7 +2289,11 @@ def main() -> int:
         out_dir, inline_images=args.inline_images, rendered_at=args.rendered_at,
         web_fonts=not args.no_web_fonts,
     )
-    out_path = out_dir / args.out
+    try:
+        out_path = own_page(out_dir, args.out)
+    except Stop as stop:
+        print(f"ERROR: {stop}")
+        return 1
     out_path.write_text(render(data), encoding="utf-8")
     print(f"  wrote {out_path}")
     for warn in warnings:

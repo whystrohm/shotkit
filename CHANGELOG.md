@@ -6,9 +6,22 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 
 ## [3.10.1] - 2026-12-16
 
-Two fixes to the rough cut and to frame approvals. They were on `main` from 6 December
-under the 3.10.0 number, so a plugin installed before then did not get them. The new
-number is what makes the plugin update.
+A security fix for run folders that come from someone else, and two fixes to the rough cut
+and to frame approvals. Those two were on `main` from 6 December under the 3.10.0 number,
+so a plugin installed before then did not get them. The new number is what makes the
+plugin update.
+
+### Security
+
+- **The tools no longer write or clear anything through a link that leaves the run folder.**
+  A run folder from someone else could hold a planted link, and dropping a photo, moving
+  text, scanning or placing media, exporting, approving, drawing a design card or saving a
+  board or a preview could then change files outside it. A folder that is a link out now
+  stops the tool with one line, before anything is made. A link under the name of a file
+  a tool makes is removed, and a real file is written in its place. A `text-overlays.json`
+  or `run.json` that is a link out is left as it is, and the board says why the text did
+  not move. A folder you made yourself has no such links. `--out` with a path of your own
+  still goes where you send it.
 
 ### Fixed
 
