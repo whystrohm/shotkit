@@ -38,7 +38,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shotkit import (  # noqa: E402
-    ISO_INSTANT_RE, RUN_ID_RE, Stop, critique_paths, find_clip, find_frame, folder_ref, iso_instant, links_work, load_json,
+    ISO_INSTANT_RE, RUN_ID_RE, Stop, critique_paths, files_named, find_clip, find_frame, folder_ref, iso_instant, links_work, load_json,
     other_clips, own_file, own_folder, sha256_file, twin_pictures,
 )
 
@@ -460,6 +460,11 @@ def selftest() -> int:
         checks.append(("a clip with a capital extension is found, once",
                        clip is not None and len(read_clips(run, "shot_02")) == 1 and other_clips(run, ["shot_02"]) == ([], [])))
         shutil.rmtree(run / "clips/round-1")
+        (run / "outside.png").write_bytes(b"not a frame")
+        checks.append(("a name that climbs out of the folder finds nothing", not any(
+            files_named(run / "frames/round-1", name, ("png",))
+            for name in ("../outside", "../../outside", "shot_01/../../../outside", str(run / "outside"), "", ".."))))
+        (run / "outside.png").unlink()
         # The same file under a capital extension is still the picture that was checked.
         (run / "frames/round-2/shot_02.png").rename(run / "frames/round-2/shot_02.PNG")
         critique = run / "critiques/round-2/shot_02.critique.json"

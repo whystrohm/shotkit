@@ -366,6 +366,9 @@ def files_named(directory: Path, stem: str, exts: tuple[str, ...]) -> list[Path]
 
     A camera or an app can write .PNG or .MOV. Most Linux disks hold that as a different name
     from .png, so asking for the usual spelling alone would miss it there and find it on a Mac.
+
+    `stem` is only ever compared with the names in the folder and never made into a path, so
+    a name such as ../secret finds nothing, whoever sent it.
     """
     try:
         names = sorted(os.listdir(directory))
@@ -373,15 +376,10 @@ def files_named(directory: Path, stem: str, exts: tuple[str, ...]) -> list[Path]
         return []
     found = []
     for ext in exts:
-        usual = directory / f"{stem}.{ext}"
-        if usual.exists():
-            found.append(usual)
-        for name in names:
-            path = directory / name
-            if (name != usual.name and path.stem == stem and path.suffix.lower() == f".{ext}" and path.exists()
-                    and not (usual.exists() and path.samefile(usual))):
-                found.append(path)
-    return found
+        usual = f"{stem}.{ext}"
+        same = [name for name in names if name.lower() == usual.lower()]
+        found += sorted(same, key=lambda name: name != usual)  # the usual spelling first
+    return [directory / name for name in found if (directory / name).exists()]
 
 
 def find_frame(output_dir: Path, shot_id: str, round_no: int | None = None) -> Path | None:
