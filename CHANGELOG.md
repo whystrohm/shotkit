@@ -4,6 +4,43 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [3.11.1] - 2026-12-22
+
+Safety, and a lighter page on phones. No command changed.
+
+### Security
+
+- **A project someone sent you cannot run code of its own.** `sk validate`, `sk approve`,
+  `sk deliver`, `sk setup` and `sk doctor` looked for Python modules in the folder you ran
+  them from. A folder with a file such as `yaml.py` in it could run that file. Every
+  version from 3.2.0 to 3.11.0 is affected, so update before you open a project from
+  someone else.
+- **The browser keeps its sandbox.** Stills and designed frames are drawn by the browser on
+  your computer. When a first try failed, the tools tried again with the browser's sandbox
+  turned off. They no longer do. In a container that cannot run the sandbox, turn it off
+  for your own runs with `SHOTKIT_NO_SANDBOX=1`.
+- **A file has to be what its name says.** `ffmpeg` goes by what is in a file, and some
+  files are only a list of other files or addresses to open. The deck, the rough cut and
+  `sk media` now hand it real pictures and clips only, and hold it to those formats. A
+  percent sign in a folder's name no longer leads it to the folder beside it.
+- **The live board never makes a path from a request.** It compares the request with the
+  names in the run folder and follows only those.
+- **The live board runs only its own scripts, and no other site can show it or its
+  pictures.** The preview it serves has the same rules.
+- **Exact versions of the two packages.** `sk setup` installs `pyyaml` and `jsonschema` from
+  `tools/requirements.txt`: exact versions, each checked against its fingerprint,
+  ready-built files only.
+- The fal key is sent over https only, or to your own computer in a test. A frame that is a
+  link to the run's own `.env` is never uploaded.
+- `sk deliver --verify` does not unpack a deck past 4 GB.
+
+### Changed
+
+- On a phone the GitHub page loads 0.8 MB of pictures. It was 3.2 MB.
+- A page you saved into the run folder, such as one from `sk preview --out`, shows no
+  pictures when you open it through the live board. Open the file itself, or use
+  `/preview.html` on the board, which is always the newest preview.
+
 ## [3.11.0] - 2026-12-22
 
 A delivery that can be checked. Until now an export was made from whatever was newest, and

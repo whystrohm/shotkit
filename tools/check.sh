@@ -59,9 +59,10 @@ echo
 
 # Preflight the two dependencies. Without this, a missing package turns one actionable
 # line into fourteen identical failures and you have to read all of them to find out.
+# The first part keeps Python from looking for them in this folder, which can be a project's.
 missing=""
-"$PYTHON" -c 'import yaml' 2>/dev/null || missing="pyyaml"
-"$PYTHON" -c 'import jsonschema' 2>/dev/null || missing="${missing:+$missing }jsonschema"
+"$PYTHON" -c 'import sys; sys.path = [p for p in sys.path if p]; import yaml' 2>/dev/null || missing="pyyaml"
+"$PYTHON" -c 'import sys; sys.path = [p for p in sys.path if p]; import jsonschema' 2>/dev/null || missing="${missing:+$missing }jsonschema"
 if [[ -n "$missing" ]]; then
   echo "Missing Python package(s): ${missing}" >&2
   echo >&2
@@ -132,6 +133,7 @@ run "preview renderer: selftest"     "$TOOLS/shots-to-html.py" --selftest
 run "board: selftest"                "$TOOLS/board.py" --selftest
 run "validate: the gate"              "$TOOLS/test_validate.py"
 run "workspace: CLI bridge"          "$TOOLS/test_workspace.py"
+run "sk: a sent folder runs nothing" "$TOOLS/test_sk.py"
 run "generate: selftest"             "$TOOLS/generate.py" --selftest
 run "media: selftest"                "$TOOLS/media.py" --selftest
 run "export: selftest"               "$TOOLS/export.py" --selftest

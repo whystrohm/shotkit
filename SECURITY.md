@@ -40,7 +40,11 @@ install from `main`. Canvas is a separate download on the Releases page.
   a forward under another name or port is refused. It takes an edit from its own
   page or from a program on your computer, and refuses one from another website.
   A hidden file such as `.env` is never served. Any other page in the run folder
-  is served sandboxed, so it cannot edit the run.
+  is served sandboxed, so it cannot edit the run. The board and its preview run only
+  their own scripts, and no other site can show them or a picture from the run. A
+  request is compared with the names in the run folder and is never made into a path.
+- **Python files in a project.** `sk` does not look for Python modules in the folder you
+  run it from, so a file such as `yaml.py` in a project is never run.
 - **Which files belong to a run.** The tools use a picture, a clip, a prompt file,
   a lock picture or a brand lock only when it is a real file inside the run
   folder, with no hidden part in its path, and not reached through a link that
@@ -61,8 +65,14 @@ install from `main`. Canvas is a separate download on the Releases page.
   sends anything. Open a run folder from a stranger with the same care as any
   project you did not write.
 - **Headless browser.** Stills and designed frames are drawn by Chrome, Edge, Brave
-  or Chromium on your computer. If a first try does not return a picture, the
-  tools try once more without the browser's sandbox, which some containers need.
+  or Chromium on your computer, inside the browser's own sandbox. The tools never turn
+  it off. Some containers cannot run it. There, set `SHOTKIT_NO_SANDBOX=1` yourself.
+- **ffmpeg.** It is handed a picture or a clip only when the first bytes of the file say
+  it is one, by its full path, and held to picture and clip formats. A list of other
+  files or addresses under a clip's name is not opened.
+- **Python packages.** The validators need `pyyaml` and `jsonschema`. `sk setup` puts them
+  in a private environment from `tools/requirements.txt`, at exact versions and checked
+  against their fingerprints. The board, the exports and `sk generate` use Python alone.
 - **Canvas.** Canvas ships separately from this repository; only its launcher,
   `tools/workspace.py`, is here. The workspace listens on `127.0.0.1`. It reads
   source runs in place and stores edits and exports locally. Use `--isolated` to

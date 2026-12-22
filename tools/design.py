@@ -47,7 +47,7 @@ from _shotkit import (  # noqa: E402
     HEX_RE, REPO_ROOT, as_overlay_ids, critique_paths, load_json, parse_font_spec, parse_palette,
     parse_typography, round_dirs, sha256_file, sha256_text,
 )
-from export import SIZES, find_browser, plan_size, png_size  # noqa: E402
+from export import SIZES, browser_extras, find_browser, plan_size, png_size  # noqa: E402
 
 TEMPLATE = REPO_ROOT / "skills" / "storyboard-html-preview" / "templates" / "card.html.tpl"
 CARDS = "design/cards.json"
@@ -233,10 +233,10 @@ def shoot(browser: str, page: Path, dest: Path, size: tuple[int, int], scratch: 
     base = [browser, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
             "--force-device-scale-factor=1", f"--user-data-dir={profile}", f"--window-size={size[0]},{size[1]}",
             "--virtual-time-budget=10000", f"--screenshot={dest}", page.as_uri()]
-    for extra in ([], ["--no-sandbox"]):
+    for _ in range(2):
         dest.unlink(missing_ok=True)
         try:
-            subprocess.run(base + extra, capture_output=True, timeout=45)
+            subprocess.run(base + browser_extras(), capture_output=True, timeout=45)
         except (OSError, subprocess.TimeoutExpired):
             continue
         if png_size(dest) == size:
@@ -297,7 +297,8 @@ def draw(out_dir: Path, browser: str | None = "find", into: Path | None = None, 
             dest.parent.mkdir(parents=True, exist_ok=True)
             if not shoot(browser, page, dest, size, scratch):
                 raise Stop(f"the browser at {browser} did not return a picture for {shot_id}. Open that browser once by "
-                           "hand, or set SHOTKIT_BROWSER to another one, and run this again.")
+                           "hand, or set SHOTKIT_BROWSER to another one, and run this again. In a container that "
+                           "cannot run the browser's sandbox, set SHOTKIT_NO_SANDBOX=1.")
             rel = str(dest.relative_to(out_dir)) if not into else dest.name
             frames[shot_id] = {"kind": card["kind"], "path": rel, "sha256": sha256_file(dest)}
     receipt = {

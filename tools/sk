@@ -36,7 +36,19 @@ base_python() {
   echo ""
 }
 
-have_deps() { "$1" -c 'import yaml, jsonschema' >/dev/null 2>&1; }
+# Python looks for a module in the folder you are in first when it is given a line to run
+# (-c) or a module's name (-m). That folder can hold a project someone sent, with a yaml.py
+# of its own. So -c drops that folder before it imports anything, and -m runs with -I.
+# An empty or relative entry in PYTHONPATH means that folder too, for every tool, so those go.
+if [[ -n "${PYTHONPATH:-}" ]]; then
+  kept=""
+  IFS=: read -r -a entries <<<"$PYTHONPATH"
+  for entry in "${entries[@]}"; do [[ "$entry" == /* ]] && kept="${kept:+${kept}:}${entry}"; done
+  if [[ -n "$kept" ]]; then export PYTHONPATH="$kept"; else unset PYTHONPATH; fi
+fi
+NOT_HERE='import sys; sys.path = [p for p in sys.path if p]'
+
+have_deps() { "$1" -c "${NOT_HERE}; import yaml, jsonschema" >/dev/null 2>&1; }
 
 setup() {
   local py; py="$(base_python)"
@@ -47,11 +59,13 @@ setup() {
   if have_deps "$py"; then return 0; fi
   if [[ -x "${VENV}/bin/python" ]] && have_deps "${VENV}/bin/python"; then return 0; fi
   echo "shotkit: setting up the checks (one time, about ten seconds)" >&2
-  if ! "$py" -m venv "$VENV" >/dev/null 2>&1; then
+  if ! "$py" -I -m venv "$VENV" >/dev/null 2>&1; then
     echo "shotkit: could not create ${VENV}. The board still works. The checks need: pyyaml jsonschema" >&2
     return 1
   fi
-  if ! "${VENV}/bin/python" -m pip install --quiet --disable-pip-version-check "pyyaml>=6,<7" "jsonschema>=4,<5" >/dev/null 2>&1; then
+  # Exact versions, each checked against its fingerprint in requirements.txt, and ready-built
+  # files only, so no package runs a setup script of its own here.
+  if ! "${VENV}/bin/python" -I -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary :all: -r "${TOOLS}/requirements.txt" >/dev/null 2>&1; then
     echo "shotkit: could not download pyyaml and jsonschema (no network?). The board still works. Run this again when online: ${TOOLS}/sk setup" >&2
     return 1
   fi
@@ -143,7 +157,7 @@ case "$cmd" in
     if [[ -x "${VENV}/bin/python" ]] && have_deps "${VENV}/bin/python"; then echo "  checks   ready (private environment)"
     elif [[ -n "$py" ]] && have_deps "$py"; then echo "  checks   ready (system Python has pyyaml and jsonschema)"
     else echo "  checks   not set up yet. They set themselves up the first time they run, or run: ${TOOLS}/sk setup"; fi
-    browser="$("${py:-python3}" -c "import sys; sys.path.insert(0, '${TOOLS}'); import export; print(export.find_browser() or '')" 2>/dev/null)"
+    browser="$("${py:-python3}" -c "${NOT_HERE}; sys.path.insert(0, sys.argv[1]); import export; print(export.find_browser() or '')" "$TOOLS" 2>/dev/null)"
     if [[ -n "$browser" ]]; then echo "  browser  ${browser} (export can make stills and put text on the rough cut)"
     else echo "  browser  none found. Export needs Chrome, Edge, Brave or Chromium for stills. The deck works without one."; fi
     if command -v ffmpeg >/dev/null 2>&1; then echo "  ffmpeg   $(command -v ffmpeg) (export can make the rough cut)"

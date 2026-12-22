@@ -46,6 +46,7 @@ import sys
 import tempfile
 import time
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 from xml.sax.saxutils import escape
 
@@ -155,11 +156,26 @@ def make_stage(out_dir: Path, stage: Path, approval: dict, files: dict[str, dict
 # The finished folder
 # --------------------------------------------------------------------------
 
+MAX_DECK_BYTES = 4 << 30
+
+
 def deck_pictures(deck: Path) -> set[str]:
-    """The hash of every picture inside a deck."""
+    """The hash of every picture inside a deck. Read a piece at a time and up to a limit,
+    because a small file from someone else can unpack to fill the computer."""
+    found = set()
     with zipfile.ZipFile(deck) as zf:
-        return {hashlib.sha256(zf.read(n)).hexdigest() for n in zf.namelist()
-                if n.startswith("ppt/media/") and not n.endswith("/")}
+        if any(i.flag_bits & 1 or i.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) for i in zf.infolist()):
+            raise zipfile.BadZipFile("the deck is locked or packed in a way PowerPoint does not use")
+        pictures = [i for i in zf.infolist() if i.filename.startswith("ppt/media/") and not i.is_dir()]
+        if sum(i.file_size for i in pictures) > MAX_DECK_BYTES:
+            raise zipfile.BadZipFile("the pictures in the deck are too large to check")
+        for picture in pictures:
+            digest = hashlib.sha256()
+            with zf.open(picture) as fh:
+                while block := fh.read(1 << 20):
+                    digest.update(block)
+            found.add(digest.hexdigest())
+    return found
 
 
 def made_in_full(report: dict, files: dict[str, dict], left_out: list[str]) -> None:
@@ -252,7 +268,7 @@ def verify(folder: Path) -> dict:
             for entry in kinds.values():
                 if entry["path"] in named and named[entry["path"]] != entry["sha256"]:
                     raise bad(f"{shot}'s file is not the approved one")
-    except (zipfile.BadZipFile, KeyError, TypeError, AttributeError):
+    except (zipfile.BadZipFile, zlib.error, OSError, KeyError, TypeError, AttributeError):
         raise bad("the deck or the list of sources is not readable") from None
     return doc
 
@@ -486,6 +502,28 @@ def selftest() -> int:
             ("a deck with another picture in it", swap_all),
         ):
             checks.append((f"a delivery with {label} does not verify", broken(change)))
+
+        # Text repeated many times packs to almost nothing. The limit goes by the size it unpacks to.
+        global MAX_DECK_BYTES
+        limit, MAX_DECK_BYTES = MAX_DECK_BYTES, 1000
+        packed = Path(tmp) / "packed.pptx"
+        with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("ppt/media/image1.png", b"0" * 100_000)
+        try:
+            deck_pictures(packed)
+            stopped = False
+        except zipfile.BadZipFile:
+            stopped = True
+        MAX_DECK_BYTES = limit
+        checks.append(("a small deck that unpacks past the limit is not unpacked", stopped and len(deck_pictures(packed)) == 1))
+        with zipfile.ZipFile(packed, "w", zipfile.ZIP_BZIP2) as zf:
+            zf.writestr("ppt/media/image1.png", b"0")
+        try:
+            deck_pictures(packed)
+            stopped = False
+        except zipfile.BadZipFile:
+            stopped = True
+        checks.append(("a deck packed in a way PowerPoint does not use is refused, not a crash", stopped))
 
         checks.append(("without an approval of the delivery it refuses", refuses(fresh(sign=False), 3, "nobody has approved")))
         run = fresh(sign=False)

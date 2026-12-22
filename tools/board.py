@@ -30,8 +30,11 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import os
 import re
+import secrets
 import sys
+import unicodedata
 import webbrowser
 from pathlib import Path
 
@@ -1269,8 +1272,23 @@ def build(out_dir: Path, inline_images: bool = False, rendered_at: str | None = 
     return (data, warnings)
 
 
-def render(data: dict) -> str:
-    template = TEMPLATE.read_text(encoding="utf-8")
+def with_nonce(template: str, nonce: str) -> str:
+    """The template with its own scripts marked. Done before any words from a plan go in,
+    so a script that came with a plan never carries the mark."""
+    return template.replace("<script>", f'<script nonce="{nonce}">') if nonce else template
+
+
+def page_policy(nonce: str, web_fonts: bool) -> str:
+    """What a page from the live board may do: run its own marked scripts, load from the
+    board and, unless told not to, from Google Fonts. No other site can show it in a frame."""
+    css, fonts = (" https://fonts.googleapis.com", " https://fonts.gstatic.com") if web_fonts else ("", "")
+    return (f"default-src 'self'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'{css}; "
+            f"font-src 'self' data:{fonts}; img-src 'self' data: blob:; media-src 'self' data: blob:; "
+            "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+
+def render(data: dict, nonce: str = "") -> str:
+    template = with_nonce(TEMPLATE.read_text(encoding="utf-8"), nonce)
     # The blob sits inside a script element. Escaping "<" keeps any string in it from
     # closing that element, whatever a subject line or a prompt contains.
     blob = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
@@ -1322,8 +1340,11 @@ def save_frame(out_dir: Path, shot_id: str, content_type: str, body: bytes) -> t
     if not body or len(body) > MAX_FRAME_BYTES:
         return (413, {"error": "image is empty or over 40 MB"})
     shots_doc, err = load_json(out_dir / "shots.json")
-    if err or shot_id not in {s.get("id") for s in (shots_doc or {}).get("shots", [])}:
+    # From here on the id is the plan's own copy. The one in the request only picks it.
+    planned = None if err else next((s["id"] for s in (shots_doc or {}).get("shots", []) if s.get("id") == shot_id), None)
+    if planned is None:
         return (404, {"error": f"{shot_id} is not in shots.json"})
+    shot_id = planned
 
     prompt_rounds = [n for n, _ in round_dirs(out_dir, "prompts")]
     target = max(prompt_rounds + [1])
@@ -1413,7 +1434,7 @@ def move_overlay(out_dir: Path, overlay_id: str, position) -> tuple[int, dict]:
     return (200, {"saved": overlay_id, "position": position})
 
 
-def client_preview(out_dir: Path, auto_print: bool, web_fonts: bool = True) -> str:
+def client_preview(out_dir: Path, auto_print: bool, web_fonts: bool = True, nonce: str = "") -> str:
     """The client preview page for this folder, built now, for printing to PDF."""
     import importlib.util
     from types import SimpleNamespace
@@ -1423,14 +1444,36 @@ def client_preview(out_dir: Path, auto_print: bool, web_fonts: bool = True) -> s
     spec.loader.exec_module(module)
     args = SimpleNamespace(inline_images=False, rendered_at=None, no_web_fonts=not web_fonts, out="preview.html")
     context, _ = module.build_context(out_dir, args)
-    page = module.render(module.read_template("preview.html.tpl"), context)
+    page = module.render(with_nonce(module.read_template("preview.html.tpl"), nonce), context)
     if auto_print:
-        page = page.replace("</body>", "<script>addEventListener('load',function(){setTimeout(function(){print()},500)})</script></body>", 1)
+        printer = with_nonce("<script>addEventListener('load',function(){setTimeout(function(){print()},500)})</script>", nonce)
+        page = page.replace("</body>", printer + "</body>", 1)
     return page
 
 
-class BadRequest(Exception):
-    """A request whose path cannot be read. Answered 400, with nothing to say in the terminal."""
+def asked_file(root: Path, wanted: str) -> Path | None:
+    """
+    The run's own file a request names, or None.
+
+    The request never becomes a path. It is compared, one folder at a time, with the names
+    that are there, and only a name that is there is followed. Names match when they differ
+    in capitals or in how an accent is stored, as they do on a Mac disk.
+    """
+    def plain(name: str) -> str:
+        return unicodedata.normalize("NFC", name).casefold()
+
+    here = root
+    for part in [p for p in wanted.split("/") if p]:
+        try:
+            with os.scandir(here) as entries:
+                there = [Path(e.path) for e in entries]
+        except OSError:
+            return None
+        found = next((p for p in there if p.name == part), None) or next((p for p in there if plain(p.name) == plain(part)), None)
+        if found is None:
+            return None
+        here = found
+    return here if own_file(root, here) else None
 
 
 def make_server(out_dir: Path, port: int, web_fonts: bool = True):
@@ -1447,12 +1490,22 @@ def make_server(out_dir: Path, port: int, web_fonts: bool = True):
         def log_message(self, *_):  # the terminal stays readable
             pass
 
-        def send(self, status: int, body: bytes, kind: str) -> None:
+        def guard(self) -> None:
+            """What goes with every answer: take the type as given, never show it on another
+            site, in a frame or as a picture, and do not tell other sites this address."""
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            self.send_header("Referrer-Policy", "same-origin")
+            self.send_header("Cache-Control", "no-store")
+
+        def send(self, status: int, body: bytes, kind: str, policy: str = "") -> None:
             self.send_response(status)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
+            if policy:
+                self.send_header("Content-Security-Policy", policy)
+            self.guard()
             self.end_headers()
             self.wfile.write(body)
 
@@ -1483,8 +1536,6 @@ def make_server(out_dir: Path, port: int, web_fonts: bool = True):
                 return
             try:
                 handle()
-            except BadRequest:
-                self.refuse(400, "bad request")
             except (Exception, SystemExit) as problem:
                 # A broken file in the run folder. Say which in the terminal, and answer plainly.
                 print(f"  board: {self.command} {self.path.split('?')[0]} failed: {str(problem).strip() or type(problem).__name__}",
@@ -1512,26 +1563,26 @@ def make_server(out_dir: Path, port: int, web_fonts: bool = True):
 
         def get(self):
             url = urlparse(self.path)
+            nonce = secrets.token_urlsafe(16)
             if url.path in ("/", "/board.html"):
                 data, _ = build(root, live=True, web_fonts=web_fonts)
-                self.send(200, render(data).encode("utf-8"), "text/html; charset=utf-8")
+                self.send(200, render(data, nonce).encode("utf-8"), "text/html; charset=utf-8", page_policy(nonce, web_fonts))
                 return
-            if url.path == "/__preview":
+            if url.path in ("/__preview", "/preview.html"):
                 if not (root / "shots.json").exists():
                     self.send(404, b"no plan yet", "text/plain")
                     return
-                page = client_preview(root, "print" in parse_qs(url.query), web_fonts)
-                self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
+                page = client_preview(root, "print" in parse_qs(url.query), web_fonts, nonce)
+                self.send(200, page.encode("utf-8"), "text/html; charset=utf-8", page_policy(nonce, web_fonts))
+                return
+            if url.path == "/favicon.ico":  # browsers ask for one, and the board has none
+                self.send(204, b"", "image/x-icon")
                 return
             if url.path == "/__stamp":
                 self.send(200, tree_stamp(root).encode(), "text/plain")
                 return
-            try:
-                target = (root / unquote(url.path).lstrip("/")).resolve()
-            except (ValueError, OSError, RuntimeError):
-                raise BadRequest() from None
-            hidden = any(part.startswith(".") for part in target.relative_to(root).parts) if root in target.parents else True
-            if hidden or not target.is_file():
+            target = asked_file(root, unquote(url.path))
+            if target is None:
                 self.send(404, b"not found", "text/plain")
                 return
             ext = target.suffix.lstrip(".").lower()
@@ -1557,20 +1608,21 @@ def make_server(out_dir: Path, port: int, web_fonts: bool = True):
                 if start > end or start >= size:
                     self.send_response(416)
                     self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.guard()
                     self.end_headers()
                     return
             self.send_response(206 if ranged and size else 200)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(end - start + 1 if size else 0))
             self.send_header("Accept-Ranges", "bytes")
-            self.send_header("X-Content-Type-Options", "nosniff")
             if kind.startswith("text/html"):
                 # A page that sits in the run folder is not the board. It may run its own
                 # script, but as a stranger: it cannot call the board's write endpoints.
                 self.send_header("Content-Security-Policy", "sandbox allow-scripts allow-popups allow-modals")
             if ranged and size:
                 self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-            self.send_header("Cache-Control", "no-store")
+            self.guard()
             self.end_headers()
             with target.open("rb") as fh:
                 fh.seek(start)
@@ -1798,6 +1850,17 @@ def served_checks(run_dir: Path, links_fonts: bool) -> list[tuple[str, bool]]:
         hidden = ask("GET", "/.env")
         climbed = ask("GET", "/%2e%2e/%2e%2e/etc/hosts")
         nul = ask("GET", "/a%00b")
+        odd = run_dir / "caf\u00e9 1"
+        odd.mkdir()
+        (odd / "Shot.TXT").write_text("here")
+        if links_work(run_dir):
+            (run_dir / "way-out").symlink_to(run_dir.resolve().parent)
+        exact = ask("GET", "/caf%C3%A9%201/Shot.TXT")
+        loose = ask("GET", "/cafe%CC%81%201/shot.txt")
+        a_folder = ask("GET", "/caf%C3%A9%201/")
+        by_link = ask("GET", f"/way-out/{run_dir.resolve().name}/.env")
+        past_link = ask("GET", "/way-out/" + next((p.name for p in run_dir.resolve().parent.iterdir() if p.is_file()), "none"))
+        print_view = ask("GET", "/__preview?print=1")
         bad_length = ask("POST", "/__frame?shot=shot_01", {"Content-Type": "image/png"}, raw_length="many")
         below_zero = ask("POST", "/__frame?shot=shot_01", {"Content-Type": "image/png"}, raw_length="-1")
         page = ask("GET", "/page.html")
@@ -1813,11 +1876,25 @@ def served_checks(run_dir: Path, links_fonts: bool) -> list[tuple[str, bool]]:
         put_own = ask("PUT", "/shots.json", body=b"{}")
         loose_length = ask("POST", "/__frame?shot=shot_01", {"Content-Type": "image/png"}, raw_length="+5")
         still_up = ask("GET", "/__stamp")
+        ask_again = ask("GET", "/")
     finally:
         server.shutdown()
         server.server_close()
         (run_dir / ".env").unlink(missing_ok=True)
         (run_dir / "page.html").unlink(missing_ok=True)
+        (run_dir / "way-out").unlink(missing_ok=True)
+        if (run_dir / "caf\u00e9 1").is_dir():
+            (run_dir / "caf\u00e9 1" / "Shot.TXT").unlink(missing_ok=True)
+            (run_dir / "caf\u00e9 1").rmdir()
+
+    def only_its_own_scripts(reply) -> bool:
+        policy = reply[1].get("Content-Security-Policy", "")
+        mark = re.search(r"script-src 'nonce-([\w-]{20,})';", policy)
+        text = reply[2].decode("utf-8", "replace")
+        opened = re.findall(r"<script(?![^>]*json)[^>]*>", text, re.I)
+        return bool(mark and opened and all(tag == f'<script nonce="{mark.group(1)}">' for tag in opened)
+                    and "frame-ancestors 'none'" in policy and reply[1].get("X-Frame-Options") == "DENY")
+
     return [
         ("the live board answers at its own address", home[0] == 200 and by_name[0] == 200),
         ("the live board links no web fonts when told not to, on a run whose board otherwise does",
@@ -1827,8 +1904,15 @@ def served_checks(run_dir: Path, links_fonts: bool) -> list[tuple[str, bool]]:
         ("a write from another site is refused, and one from the board's own page is heard",
          cross_write[0] == 403 and own_write[0] == 400 and b"export stills" in own_write[2]),
         ("the live board serves no hidden file and nothing above the folder", hidden[0] == 404 and climbed[0] == 404),
+        ("a file is found by the names in the folder, and a link out of it leads nowhere",
+         exact[0] == 200 and exact[2] == b"here" and loose[0] == 200 and a_folder[0] == 404
+         and by_link[0] == 404 and past_link[0] == 404),
+        ("the board and the preview run only their own scripts, and no other site can frame them",
+         only_its_own_scripts(home) and (print_view[0] == 200 and only_its_own_scripts(print_view))
+         and page[1].get("X-Frame-Options") == "DENY" and exact[1].get("Cross-Origin-Resource-Policy") == "same-origin"
+         and home[1].get("Content-Security-Policy") != ask_again[1].get("Content-Security-Policy")),
         ("a malformed path or length gets a plain refusal, and the board stays up",
-         nul[0] == 400 and bad_length[0] == 400 and below_zero[0] == 400 and still_up[0] == 200
+         nul[0] == 404 and bad_length[0] == 400 and below_zero[0] == 400 and still_up[0] == 200
          and broken[0] == 500 and b"could not be built" in broken[2] and loose_length[0] == 400),
         ("every other kind of request is refused, under the board's own address or any other",
          head_elsewhere[0] == 403 and put_own[0] == 405),

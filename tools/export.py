@@ -50,6 +50,7 @@ from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import board  # noqa: E402
+from media import is_media, media_input  # noqa: E402
 from _shotkit import HEX_RE, Stop, csv_cell, links_work, own_folder, own_place, sha256_file  # noqa: E402
 
 SIZES = {
@@ -98,6 +99,16 @@ def find_browser() -> str | None:
 
 def find_ffmpeg() -> str | None:
     return shutil.which("ffmpeg")
+
+
+def browser_extras() -> list[str]:
+    """
+    Nothing, so the browser keeps its own sandbox around the page it draws.
+
+    Some containers cannot run that sandbox. There, a person turns it off for their own
+    runs with SHOTKIT_NO_SANDBOX=1. The tools never do it by themselves.
+    """
+    return ["--no-sandbox"] if os.environ.get("SHOTKIT_NO_SANDBOX") == "1" else []
 
 
 def png_size(path: Path) -> tuple[int, int] | None:
@@ -158,10 +169,10 @@ class Page:
         if layer:
             base.append("--default-background-color=00000000")
         url = self.file.as_uri() + "?" + query
-        for extra in ([], ["--no-sandbox"]):
+        for _ in range(2):  # a browser that is still starting up can miss the first one
             dest.unlink(missing_ok=True)
             try:
-                subprocess.run(base + extra + [url], capture_output=True, timeout=45)
+                subprocess.run(base + browser_extras() + [url], capture_output=True, timeout=45)
             except (OSError, subprocess.TimeoutExpired):
                 continue
             if png_size(dest) == size:
@@ -220,7 +231,8 @@ def make_stills(page: Page, dest: Path, sizes: list[str]) -> dict:
     failed = [str(job[1].relative_to(dest)) for job, ok in zip(jobs, done) if not ok]
     if failed:
         raise Stop(f"the browser at {page.browser} did not return a picture, so no stills were made. "
-                   "Open that browser once by hand, or set SHOTKIT_BROWSER to another one, and run this again.")
+                   "Open that browser once by hand, or set SHOTKIT_BROWSER to another one, and run this again. "
+                   "In a container that cannot run the browser's sandbox, set SHOTKIT_NO_SANDBOX=1.")
     archive = own_place(page.out_dir, dest / "stills.zip")
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_STORED) as zf:
         for _, path, _ in jobs:
@@ -875,10 +887,12 @@ def make_deck(page: Page, dest: Path, scratch: Path) -> dict:
         # PowerPoint and Keynote do not all open a WebP, so it goes in as a JPEG.
         native = path.suffix.lower() in (".png", ".jpg", ".jpeg")
         size = image_size(path)
-        if ffmpeg and (not native or path.stat().st_size > 1_200_000 or (size and max(size) > 2200)):
+        # ffmpeg goes by what is in a file, not by its name, and some files are only a list
+        # of other files to open. It is handed real pictures and clips, and nothing else.
+        if ffmpeg and is_media(path) and (not native or path.stat().st_size > 1_200_000 or (size and max(size) > 2200)):
             small = folder / f"{shot['id']}.jpg"
-            done = subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(path), "-vf",
-                                   "scale=w=1800:h=1800:force_original_aspect_ratio=decrease", "-q:v", "3", str(small)],
+            done = subprocess.run([ffmpeg, "-v", "error", "-y", *media_input(path), "-vf",
+                                   "scale=w=1800:h=1800:force_original_aspect_ratio=decrease", "-q:v", "3", "-update", "1", str(small)],
                                   capture_output=True)
             if done.returncode == 0 and small.is_file():
                 path, size, native = small, image_size(small), True
@@ -1431,13 +1445,16 @@ def make_cut(page: Page, dest: Path, scratch: Path, music: Path | None) -> dict:
         length = round(float(shot["end"]) - float(shot["start"]), 3)
         source = shot.get("source") or {}
         clip = page.out_dir / shot["clips"][-1]["path"] if shot["clips"] else None
+        used = clip or page.out_dir / shot["frames"][-1]["path"]
+        if not is_media(used):
+            raise Stop(f"{used.relative_to(page.out_dir)} is not the picture or clip its name says, so no cut was made.")
         cmd = [ffmpeg, "-v", "error", "-y"]
         if clip:
             if isinstance(source.get("in"), float) and source["in"] > 0:
                 cmd += ["-ss", f"{source['in']:.3f}"]
-            cmd += ["-t", f"{length:.3f}", "-i", str(clip)]
+            cmd += ["-t", f"{length:.3f}", *media_input(clip)]
         else:
-            cmd += ["-loop", "1", "-framerate", str(FPS), "-t", f"{length:.3f}", "-i", str(page.out_dir / shot["frames"][-1]["path"])]
+            cmd += ["-loop", "1", "-framerate", str(FPS), "-t", f"{length:.3f}", *media_input(used)]
         graph = [f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,fps={FPS},"
                  f"tpad=stop_mode=clone:stop_duration={length:.3f},trim=duration={length:.3f},format=yuv420p[v0]"]
         last, layers = "v0", []
@@ -1962,6 +1979,24 @@ def selftest() -> int:
             cut = export(own, ["cut"], browser=None)["cut"]
             checks.append(("a timed clip without a still is included in the rough cut",
                            cut["clips"] == 1 and "shot_01" not in cut["missing"]))
+            # A list of other files to open, under a clip's name.
+            clip.write_bytes(b"#EXTM3U\n#EXTINF:2.0,\n/etc/hosts\n#EXT-X-ENDLIST\n")
+            refused = ""
+            try:
+                export(own, ["cut"], browser=None)
+            except Stop as err:
+                refused = str(err)
+            checks.append(("a file that only calls itself a clip is never opened for the rough cut",
+                           "clips/round-1/shot_01.mp4 is not the picture or clip" in refused))
+
+        asked = os.environ.pop("SHOTKIT_NO_SANDBOX", None)
+        kept = browser_extras()
+        os.environ["SHOTKIT_NO_SANDBOX"] = "1"
+        off = browser_extras()
+        os.environ.pop("SHOTKIT_NO_SANDBOX")
+        if asked is not None:
+            os.environ["SHOTKIT_NO_SANDBOX"] = asked
+        checks.append(("the browser keeps its sandbox unless a person turns it off", kept == [] and off == ["--no-sandbox"]))
 
         checks.append(("the on-screen text is a subtitle file with planned times", "-->" in (folder / "text.srt").read_text()))
         checks.append(("timecode counts frames", timecode(3.5) == "00:00:03:15" and srt_time(3.5) == "00:00:03,500"))
