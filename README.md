@@ -82,7 +82,7 @@ approve. It still takes your taste.
 
 ## Long form: sketch the whole film first
 
-<p align="center"><a href="https://whystrohm.com/films/the-tools-change#made"><img src="docs/images/the-tools-change-run.webp" alt="The real Shotkit run behind The Tools Change: the Drawings switch turns every shot on the board into its pencil sketch, then a sketch beside the frame made from it." width="100%"></a></p>
+<p align="center"><a href="https://whystrohm.com/films/the-tools-change#made"><picture><source media="(max-width: 700px)" srcset="docs/images/the-tools-change-run-phone.webp"><img src="docs/images/the-tools-change-run.webp" alt="The real Shotkit run behind The Tools Change: the Drawings switch turns every shot on the board into its pencil sketch, then a sketch beside the frame made from it." width="100%"></picture></a></p>
 
 1. **One line.** A brief or a script, in Claude Code.
 2. **Questions.** Only what the line leaves open: length, where the pictures come from,
@@ -116,7 +116,7 @@ Lumière archive was placed as the run's own media. Cut and sound by WhyStrohm.
 
 ## How it works
 
-<picture><source media="(max-width: 700px)" srcset="docs/images/how-it-works-phone.png"><img src="docs/images/how-it-works.png" alt="1. Add your brand from your website. 2. Plan the board: say what you want or bring footage. 3. Approve the price: nothing runs until you say yes. 4. Check every frame: a critic sends the misses back. 5. Cut every size: trim, move and render 16:9, 9:16, 4:5 and 1:1."></picture>
+<picture><source media="(max-width: 700px)" srcset="docs/images/how-it-works-phone.webp"><img src="docs/images/how-it-works.png" alt="1. Add your brand from your website. 2. Plan the board: say what you want or bring footage. 3. Approve the price: nothing runs until you say yes. 4. Check every frame: a critic sends the misses back. 5. Cut every size: trim, move and render 16:9, 9:16, 4:5 and 1:1."></picture>
 
 ## See it in Canvas
 
@@ -238,7 +238,7 @@ board is online, and anything you choose to send to GoHighLevel. [Security and d
 
 Real WhyStrohm runs. Each picture opens the film.
 
-<p align="center"><a href="https://whystrohm.com/shotkit#run"><img src="docs/images/the-path-run.webp" alt="The Path, one real Shotkit run: SHOTKIT, 347 stills, a burst of the trailer, 16 takes, then the check sends one shot back four times until the crowd holds eleven different men." width="100%"></a></p>
+<p align="center"><a href="https://whystrohm.com/shotkit#run"><picture><source media="(max-width: 700px)" srcset="docs/images/the-path-run-phone.webp"><img src="docs/images/the-path-run.webp" alt="The Path, one real Shotkit run: SHOTKIT, 347 stills, a burst of the trailer, 16 takes, then the check sends one shot back four times until the crowd holds eleven different men." width="100%"></picture></a></p>
 
 **The Path · one real run, brief to cut.** The film follows our entry for FLUX: In Production,
 run by Black Forest Labs and Encode Club: a 65.5 second trailer, planned and checked in Shotkit.
