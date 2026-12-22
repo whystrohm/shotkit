@@ -79,18 +79,21 @@ def _in_use_problem(out_dir: Path, shot_id: str, critique: dict) -> str | None:
     if not _reviewed_image_matches(out_dir, critique):
         return f"{shot_id}'s reviewed image is missing or changed"
     in_use = find_frame(out_dir, shot_id)
-    if in_use is not None and in_use.resolve() != (out_dir / critique["image_ref"]).resolve():
+    # By its bytes, not its path: the same file can be spelled .PNG or .png on a Mac.
+    if in_use is not None and sha256_file(in_use) != critique["image_sha256"]:
         return f"{shot_id} now uses {in_use.relative_to(out_dir)}, which nobody has checked"
     return None
 
 
-def _pins(out_dir: Path) -> dict[str, str]:
-    """The hashes of the on-screen text and the brand lock, for the files this run has."""
+def _pins(out_dir: Path) -> dict[str, str | None]:
+    """The hashes of the on-screen text and the brand lock. None for a file this run does not have,
+    so one that is added later is a change too."""
     shots, _ = load_json(out_dir / "shots.json")
     lock = folder_ref(out_dir, (shots or {}).get("brand_lock_ref") if isinstance(shots, dict) else None,
                       "brand-lock.snapshot.md")[1]
     files = {"text_overlays_sha256": out_dir / "text-overlays.json", "brand_lock_sha256": lock}
-    return {key: sha256_file(path) for key, path in files.items() if path is not None and own_file(out_dir, path)}
+    return {key: sha256_file(path) if path is not None and own_file(out_dir, path) else None
+            for key, path in files.items()}
 
 
 def _shot_ids(out_dir: Path) -> list[str]:
@@ -341,6 +344,22 @@ def selftest() -> int:
             checks.append((f"both approvals end when the {words} changes",
                            all(not d["holds"] and words in d["why"] for d in now.values())))
             path.write_bytes(was)
+        text = run / "text-overlays.json"
+        words = text.read_bytes()
+        text.unlink()
+        bare = approve(run, "Dana Reyes", "plan", None)
+        text.write_bytes(words)
+        checks.append(("text added after an approval ends it",
+                       not next(d for d in status(run)[0] if d["_ref"] == f"approvals/{bare.name}")["holds"]))
+        bare.unlink()
+        # The same file under a capital extension is still the picture that was checked.
+        (run / "frames/round-2/shot_02.png").rename(run / "frames/round-2/shot_02.PNG")
+        critique = run / "critiques/round-2/shot_02.critique.json"
+        was = critique.read_text()
+        critique.write_text(was.replace("round-2/shot_02.png", "round-2/shot_02.PNG"))
+        checks.append(("a picture with a capital extension can be approved", not refusal()))
+        critique.write_text(was)
+        (run / "frames/round-2/shot_02.PNG").rename(run / "frames/round-2/shot_02.png")
         # An approval from before 3.10.2 names neither file, and is held only to what it names.
         for path in (run / "approvals").glob("*.json"):
             doc = json.loads(path.read_text())

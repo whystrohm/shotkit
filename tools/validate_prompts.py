@@ -286,6 +286,11 @@ def check_long_block(label: str, block: dict, shot: dict, lf: dict, motion: bool
                 f"'# refs:'. sk generate sends a clip with that one frame, so it holds this shot "
                 f"back until the other pictures are off the line"
             )
+        elif ref_frames and sid not in ref_frames and not takes_two_ends(shot):
+            warnings.append(
+                f"{label}: {sid} is a clip and names another shot's frame. sk generate starts a clip "
+                f"from the shot's own newest frame, and holds back one that names another"
+            )
         for lk in named + looks:
             sentence = lk.get("sentence")
             if sentence and flat(sentence) in low:

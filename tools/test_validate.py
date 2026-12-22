@@ -41,6 +41,12 @@ class ValidateGateTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unknown option --require-acept", result.stdout)
 
+    def test_an_option_that_ignores_the_folder_fails(self):
+        (self.run_dir / "run.json").unlink()
+        for option in ("--examples", "--selftest"):
+            with self.subTest(option=option):
+                self.assertNotEqual(self.validate(self.run_dir, "--require-accept", option).returncode, 0)
+
     def test_two_folders_are_refused(self):
         self.assertEqual(self.validate(self.run_dir, self.run_dir).returncode, 2)
 

@@ -50,7 +50,7 @@ from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import board  # noqa: E402
-from _shotkit import HEX_RE, Stop, csv_cell, links_work, own_folder, own_place  # noqa: E402
+from _shotkit import HEX_RE, Stop, csv_cell, links_work, own_folder, own_place, sha256_file  # noqa: E402
 
 SIZES = {
     "9x16": (1080, 1920), "4x5": (1080, 1350), "1x1": (1080, 1080), "16x9": (1920, 1080),
@@ -182,7 +182,7 @@ class Page:
             return [first] + list(pool.map(lambda job: self.shoot(*job), jobs[1:]))
 
 
-def unchecked(shots: list[dict]) -> tuple[list[str], list[str]]:
+def unchecked(out_dir: Path, shots: list[dict]) -> tuple[list[str], list[str]]:
     """(shots whose picture in use is not one a check accepted, shots whose clip is used)."""
     pictures = []
     for shot in shots:
@@ -190,7 +190,7 @@ def unchecked(shots: list[dict]) -> tuple[list[str], list[str]]:
             continue
         last = shot["critiques"][-1] if shot["critiques"] else {}
         if not (board.shot_status(shot) == "accept" and last.get("image_ok") is True
-                and last.get("image_ref") == shot["frames"][-1]["path"]):
+                and sha256_file(out_dir / last["image_ref"]) == sha256_file(out_dir / shot["frames"][-1]["path"])):
             pictures.append(shot["id"])
     return pictures, [s["id"] for s in shots if s["clips"]]
 
@@ -1624,7 +1624,7 @@ def export(out_dir: Path, what: list[str], sizes: list[str] | None = None, music
                 if what:  # asked for by name: it is an error, not something to skip
                     raise
                 report["skipped"].append(f"{kind}: {stop}")
-        report["unchecked"], clips = unchecked(page.shots)
+        report["unchecked"], clips = unchecked(page.out_dir, page.shots)
         report["unchecked_clips"] = clips if "cut" in report or "edit" in report else []
     return report
 

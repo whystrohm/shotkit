@@ -18,11 +18,15 @@ picture it was given for, and clips with a character in them could not be made.
   after the approval and never checked was shown and exported while the approval still
   held, and the deck still said "Approved".
 - **Two pictures for one shot in one round is an error.** With `shot_02.png` beside
-  `shot_02.jpg`, the check could read one and the board and the export use the other.
+  `shot_02.jpg`, the check could read one and the board and the export use the other. Two
+  folders for one round, `round-2` and `round-02`, count too.
+- **A check has to have looked at the picture in use.** `sk validate` now fails a shot
+  whose newest check names some other picture.
+- **A frame made again in another format replaces the old file**, and no longer leaves both.
 - **Clips with a character in them are made.** The prompt rules ask a clip to name its
   start frame under `# refs:`, and `sk generate` skipped every clip that did. It now starts
-  the clip from that frame. It holds the clip back when the line names an older frame of
-  the shot or any other picture.
+  the clip from that frame. It holds the clip back when the line names anything but the
+  shot's own newest frame. A bridge may name the frames of the two shots it joins.
 
 ### Changed
 

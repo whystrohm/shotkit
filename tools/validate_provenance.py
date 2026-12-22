@@ -98,6 +98,8 @@ class Report:
         # shots.json as read, and per (shot, round) what the critique compared the frame with
         self.shots_doc: dict | None = None
         self.compared: dict[tuple[str, int], list[dict]] = {}
+        # (shot id, round) -> the picture that check looked at, and its hash
+        self.reviewed: dict[tuple[str, int], tuple[str | None, str | None]] = {}
 
     def as_dict(self) -> dict:
         return {
@@ -331,6 +333,7 @@ def check_critiques(report: Report, run_doc: dict | None) -> None:
 
         if shot_id:
             report.compared[(shot_id, round_no)] = data.get("compared_to") or []
+            report.reviewed[(shot_id, round_no)] = (data.get("image_ref"), data.get("image_sha256"))
             entry = report.shots.setdefault(shot_id, {"rounds": {}})
             entry["rounds"][str(round_no)] = {
                 "verdict": data.get("verdict"),
@@ -374,7 +377,7 @@ def check_coverage(report: Report, run_doc: dict | None) -> None:
 
     for round_no, shot, names in twin_pictures(report.output_dir):
         report.errors.append(
-            f"coverage: frames/round-{round_no} holds {' and '.join(names)}. A round has one "
+            f"coverage: round {round_no} of {shot} has {' and '.join(names)}. A round has one "
             f"picture per shot; keep the one that was checked"
         )
 
@@ -399,6 +402,18 @@ def check_coverage(report: Report, run_doc: dict | None) -> None:
         latest = max(int(r) for r in entry["rounds"])
         entry["latest_round"] = latest
         entry["latest_verdict"] = entry["rounds"][str(latest)]["verdict"]
+
+        # The picture in use has to be the picture that check looked at. When the reviewed
+        # file is gone, or is this one with new bytes, its hash check has said so already.
+        ref, digest = report.reviewed.get((shot_id, latest), (None, None))
+        in_use = find_frame(report.output_dir, shot_id, latest)
+        reviewed = report.output_dir / ref if isinstance(ref, str) else None
+        if digest and in_use and reviewed and reviewed.is_file() and not in_use.samefile(reviewed) \
+                and sha256_file(in_use) != digest:
+            report.errors.append(
+                f"coverage: the round {latest} check of {shot_id} looked at {ref}, and the picture "
+                f"in use is {in_use.relative_to(report.output_dir)}; that one was never reviewed"
+            )
 
     for shot_id in report.shots:
         if shot_ids and shot_id not in shot_ids:
@@ -724,11 +739,26 @@ def selftest() -> int:
         clip = validate_tree(scratch)
         shutil.copy(scratch / "frames/round-1/shot_01.png", scratch / "frames/round-2/shot_02.jpg")
         twin = validate_tree(scratch)
+        (scratch / "frames/round-2/shot_02.jpg").unlink()
+        (scratch / "frames/round-02").mkdir()
+        shutil.copy(scratch / "frames/round-1/shot_01.png", scratch / "frames/round-02/shot_02.png")
+        split = validate_tree(scratch)
+        shutil.rmtree(scratch / "frames/round-02")
+        review = scratch / "critiques/round-2/shot_02.critique.json"
+        said = json.loads(review.read_text())
+        said["image_ref"] = "frames/round-1/shot_02.png"
+        said["image_sha256"] = sha256_file(scratch / said["image_ref"])
+        review.write_text(json.dumps(said))
+        shutil.copy(scratch / "frames/round-1/shot_01.png", scratch / "frames/round-2/shot_02.png")
+        elsewhere = validate_tree(scratch)
         for label, good in (
             ("a clip is named as not checked, and is not an error",
              not clip.errors and any("clips of shot_01" in w for w in clip.warnings)),
             ("two pictures for one shot in one round is an error",
-             any("shot_02.jpg and shot_02.png" in e for e in twin.errors)),
+             any("shot_02.jpg and frames/round-2/shot_02.png" in e for e in twin.errors)),
+            ("two folders for one round is an error", any("frames/round-02/shot_02.png" in e for e in split.errors)),
+            ("a check that looked at another picture does not cover the one in use",
+             any("never reviewed" in e for e in elsewhere.errors)),
         ):
             print(f"  {'ok  ' if good else 'FAIL'}  selftest: {label}")
             ok = ok and good
@@ -841,6 +871,10 @@ def main() -> int:
         print("       python tools/validate_provenance.py <output-dir> --frames-optional")
         print("       python tools/validate_provenance.py --examples")
         print("       python tools/validate_provenance.py --selftest")
+        return 2
+    if any(a in ("--selftest", "--examples") for a in args) and any(not a.startswith("-") for a in args):
+        # Both ignore the folder, so a gate given one of them would pass without looking.
+        print("ERROR: --selftest and --examples check this tool, not a folder. Leave one of them out")
         return 2
     if "--selftest" in args:
         return selftest()
