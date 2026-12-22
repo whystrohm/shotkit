@@ -34,7 +34,8 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install --require-hashes --only-binary :all: -r tools/requirements.txt
+        run: |
+          pip install --require-hashes --only-binary :all: -r tools/requirements.txt
 
       # One entry point, so a green local run means a green PR. tools/check.sh runs
       # frontmatter, schema, capability-parity, brand-lock, storyboard-instance,

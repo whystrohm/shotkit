@@ -1891,7 +1891,7 @@ def served_checks(run_dir: Path, links_fonts: bool) -> list[tuple[str, bool]]:
         policy = reply[1].get("Content-Security-Policy", "")
         mark = re.search(r"script-src 'nonce-([\w-]{20,})';", policy)
         text = reply[2].decode("utf-8", "replace")
-        opened = re.findall(r"<script(?![^>]*json)[^>]*>", text)
+        opened = re.findall(r"<script(?![^>]*json)[^>]*>", text, re.I)
         return bool(mark and opened and all(tag == f'<script nonce="{mark.group(1)}">' for tag in opened)
                     and "frame-ancestors 'none'" in policy and reply[1].get("X-Frame-Options") == "DENY")
 
