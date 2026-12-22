@@ -32,6 +32,8 @@ at all.
 - The shot list calls a finished picture "Generated". Before, it always said "To generate".
 - The deck no longer says "Exported by Shotkit" on its script sheet. The guide already said
   no such line is added.
+- On Linux, a picture or clip with its extension in capitals, such as `shot_02.PNG`, is
+  used. Before, the tools passed over it there and used an older one.
 - A line held on screen across shots is one subtitle in `text.srt`, not one for each shot.
 - The rough cut follows the plan's times when the shots are listed in another order, as the
   edit list already did.

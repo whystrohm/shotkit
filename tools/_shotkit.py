@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -359,6 +360,30 @@ def round_dirs(output_dir: Path, kind: str) -> list[tuple[int, Path]]:
     return sorted(found)
 
 
+def files_named(directory: Path, stem: str, exts: tuple[str, ...]) -> list[Path]:
+    """
+    The files called `stem` with one of these extensions, in the order of `exts`.
+
+    A camera or an app can write .PNG or .MOV. Most Linux disks hold that as a different name
+    from .png, so asking for the usual spelling alone would miss it there and find it on a Mac.
+    """
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        return []
+    found = []
+    for ext in exts:
+        usual = directory / f"{stem}.{ext}"
+        if usual.exists():
+            found.append(usual)
+        for name in names:
+            path = directory / name
+            if (name != usual.name and path.stem == stem and path.suffix.lower() == f".{ext}" and path.exists()
+                    and not (usual.exists() and path.samefile(usual))):
+                found.append(path)
+    return found
+
+
 def find_frame(output_dir: Path, shot_id: str, round_no: int | None = None) -> Path | None:
     """
     Locate a frame for a shot by the path convention.
@@ -370,24 +395,19 @@ def find_frame(output_dir: Path, shot_id: str, round_no: int | None = None) -> P
     if round_no is not None:
         candidates = [(n, p) for n, p in candidates if n == round_no]
     for _, directory in reversed(candidates):
-        for ext in IMAGE_EXTS:
-            candidate = directory / f"{shot_id}.{ext}"
+        for candidate in files_named(directory, shot_id, IMAGE_EXTS):
             if own_file(output_dir, candidate):
                 return candidate
-    legacy = output_dir / "generated"
-    if legacy.is_dir():
-        for ext in IMAGE_EXTS:
-            candidate = legacy / f"{shot_id}.{ext}"
-            if own_file(output_dir, candidate):
-                return candidate
+    for candidate in files_named(output_dir / "generated", shot_id, IMAGE_EXTS):
+        if own_file(output_dir, candidate):
+            return candidate
     return None
 
 
 def find_clip(output_dir: Path, shot_id: str) -> Path | None:
     """The clip in use for a shot: the newest round's, in the order the board looks for them."""
     for _, directory in reversed(round_dirs(output_dir, "clips")):
-        for ext in CLIP_EXTS:
-            path = directory / f"{shot_id}.{ext}"
+        for path in files_named(directory, shot_id, CLIP_EXTS):
             if own_file(output_dir, path):
                 return path
     return None
@@ -398,8 +418,7 @@ def other_clips(output_dir: Path, shot_ids: list[str]) -> tuple[list[str], list[
     Clip files the tools do not use: (rivals, strays).
 
     A rival is named for a shot and sits beside or after the clip in use, so someone looking
-    in the folder could take it for the one that ships: shot_01.mov next to shot_01.mp4, or a
-    newer shot_01.MP4 on a disk that tells capitals apart. A stray is named for no shot in
+    in the folder could take it for the one that ships: shot_01.mov next to shot_01.mp4. A stray is named for no shot in
     the plan, such as "shot_02 final.mov", or lies outside the round folders. An older round of a shot is neither.
     """
     def is_clip(path: Path) -> bool:
@@ -588,7 +607,7 @@ def lock_picture(output_dir: Path, lock: dict) -> Path | None:
         return None
     named = folder_ref(output_dir, lock.get("image"))[1]
     candidates = [named] if named is not None else []
-    candidates += [output_dir / "locks" / f"{lock_id}.{ext}" for ext in IMAGE_EXTS]
+    candidates += files_named(output_dir / "locks", lock_id, IMAGE_EXTS)
     for path in candidates:
         if own_file(output_dir, path) and is_picture(path):
             return path

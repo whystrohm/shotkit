@@ -452,12 +452,22 @@ def selftest() -> int:
         checks.append(("text added after an approval ends it",
                        not next(d for d in status(run)[0] if d["_ref"] == f"approvals/{bare.name}")["holds"]))
         bare.unlink()
+        # A camera's spelling counts on every disk, and finds each file once.
+        from board import read_clips, read_frames  # here, because that module reads this one
+        (run / "clips/round-1").mkdir(parents=True, exist_ok=True)
+        (run / "clips/round-1/shot_02.MOV").write_bytes(b"a clip")
+        clip = find_clip(run, "shot_02")
+        checks.append(("a clip with a capital extension is found, once",
+                       clip is not None and len(read_clips(run, "shot_02")) == 1 and other_clips(run, ["shot_02"]) == ([], [])))
+        shutil.rmtree(run / "clips/round-1")
         # The same file under a capital extension is still the picture that was checked.
         (run / "frames/round-2/shot_02.png").rename(run / "frames/round-2/shot_02.PNG")
         critique = run / "critiques/round-2/shot_02.critique.json"
         was = critique.read_text()
         critique.write_text(was.replace("round-2/shot_02.png", "round-2/shot_02.PNG"))
         checks.append(("a picture with a capital extension can be approved", not refusal()))
+        checks.append(("and it is the one in use, on the board too", find_frame(run, "shot_02").parent.name == "round-2"
+                       and [f["round"] for f in read_frames(run, "shot_02", False)] == [1, 2]))
         critique.write_text(was)
         (run / "frames/round-2/shot_02.PNG").rename(run / "frames/round-2/shot_02.png")
         # An approval from before 3.10.2 names neither file, and is held only to what it names.

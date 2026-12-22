@@ -63,7 +63,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from _shotkit import (
-    CLIP_EXTS, IMAGE_EXTS, SHOT_ID_RE, folder_ref, inside, is_picture, iso_instant, load_json, own_file, round_dirs,
+    CLIP_EXTS, IMAGE_EXTS, SHOT_ID_RE, files_named, folder_ref, inside, is_picture, iso_instant, load_json, own_file, round_dirs,
     sha256_file,
 )
 
@@ -509,11 +509,7 @@ def parse_params(text: str) -> dict:
 
 def existing(out_dir: Path, kind: str, round_no: int, shot_id: str) -> Path | None:
     exts = IMAGE_EXTS if kind in ("frames", "sketches") else CLIP_EXTS
-    for ext in exts:
-        path = out_dir / kind / f"round-{round_no}" / f"{shot_id}.{ext}"
-        if path.exists():
-            return path
-    return None
+    return next(iter(files_named(out_dir / kind / f"round-{round_no}", shot_id, exts)), None)
 
 
 def newest_frame(out_dir: Path, shot_id: str) -> Path | None:
