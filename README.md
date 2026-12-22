@@ -125,7 +125,7 @@ price, let the critic check the frames, move shots and pin notes, then cut every
 ## Try Canvas
 
 Canvas 3.8.1 is the current Mac download. It needs Python 3.10 or later. The Claude Code
-plugin is 3.10.1.
+plugin is 3.11.0.
 
 1. From the [latest release](https://github.com/whystrohm/shotkit/releases/latest), download
    `shotkit-canvas-v3.8.1.zip` and its `.zip.sha256` into their own folder.
@@ -287,6 +287,11 @@ output/
 
 **A person's approval.** `sk approve output/ --by "Your Name" --what frames` records who
 approved what, by hash. The board says when an approval no longer holds.
+
+**Send what was approved.** `sk approve output/ --by "Your Name" --what delivery` covers every
+picture and every clip. `sk deliver output/` then makes the deck and the editor's files from
+those and nothing else, in a folder anyone can check. See
+[Export](docs/export.md#send-only-what-was-approved).
 
 **Offline example.** From a clone, `tools/sk board --example` builds the bundled Brightdock
 board, a fictional software launch.

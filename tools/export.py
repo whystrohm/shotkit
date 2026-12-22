@@ -50,7 +50,7 @@ from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import board  # noqa: E402
-from _shotkit import HEX_RE, Stop, csv_cell, links_work, own_folder, own_place  # noqa: E402
+from _shotkit import HEX_RE, Stop, csv_cell, links_work, own_folder, own_place, sha256_file  # noqa: E402
 
 SIZES = {
     "9x16": (1080, 1920), "4x5": (1080, 1350), "1x1": (1080, 1080), "16x9": (1920, 1080),
@@ -180,6 +180,19 @@ class Page:
             return [False] * len(jobs)
         with ThreadPoolExecutor(max_workers=4) as pool:
             return [first] + list(pool.map(lambda job: self.shoot(*job), jobs[1:]))
+
+
+def unchecked(out_dir: Path, shots: list[dict]) -> tuple[list[str], list[str]]:
+    """(shots whose picture in use is not one a check accepted, shots whose clip is used)."""
+    pictures = []
+    for shot in shots:
+        if not shot["frames"]:
+            continue
+        last = shot["critiques"][-1] if shot["critiques"] else {}
+        if not (board.shot_status(shot) == "accept" and last.get("image_ok") is True
+                and sha256_file(out_dir / last["image_ref"]) == sha256_file(out_dir / shot["frames"][-1]["path"])):
+            pictures.append(shot["id"])
+    return pictures, [s["id"] for s in shots if s["clips"]]
 
 
 def framed(shots: list[dict]) -> tuple[list[dict], list[str]]:
@@ -510,16 +523,16 @@ def theme_xml(c: dict, display: Face, body: Face) -> str:
         return f'<a:latin typeface="{clean(face.family)}"/><a:ea typeface=""/><a:cs typeface=""/>'
 
     fills = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>' * 3
-    return (XML + '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Shotkit">'
-            '<a:themeElements><a:clrScheme name="Shotkit">'
+    return (XML + '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Storyboard">'
+            '<a:themeElements><a:clrScheme name="Storyboard">'
             f'<a:dk1><a:srgbClr val="{c["p_ink"]}"/></a:dk1><a:lt1><a:srgbClr val="{c["paper"]}"/></a:lt1>'
             f'<a:dk2><a:srgbClr val="{c["bg"]}"/></a:dk2><a:lt2><a:srgbClr val="{c["ink"]}"/></a:lt2>'
             f'<a:accent1><a:srgbClr val="{c["accent"]}"/></a:accent1><a:accent2><a:srgbClr val="{c["muted"]}"/></a:accent2>'
             f'<a:accent3><a:srgbClr val="{c["ink3"]}"/></a:accent3><a:accent4><a:srgbClr val="{c["rule"]}"/></a:accent4>'
             f'<a:accent5><a:srgbClr val="{c["p_muted"]}"/></a:accent5><a:accent6><a:srgbClr val="{c["surface"]}"/></a:accent6>'
             f'<a:hlink><a:srgbClr val="{c["accent"]}"/></a:hlink><a:folHlink><a:srgbClr val="{c["muted"]}"/></a:folHlink></a:clrScheme>'
-            f'<a:fontScheme name="Shotkit"><a:majorFont>{font(display)}</a:majorFont><a:minorFont>{font(body)}</a:minorFont></a:fontScheme>'
-            f'<a:fmtScheme name="Shotkit"><a:fillStyleLst>{fills}</a:fillStyleLst>'
+            f'<a:fontScheme name="Storyboard"><a:majorFont>{font(display)}</a:majorFont><a:minorFont>{font(body)}</a:minorFont></a:fontScheme>'
+            f'<a:fmtScheme name="Storyboard"><a:fillStyleLst>{fills}</a:fillStyleLst>'
             '<a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>'
             '<a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>'
             '<a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst>'
@@ -759,9 +772,11 @@ class Words:
             return text
         if kind == "design":
             return "Drawn from the brand lock" + (f" · {source['card']} card" if source.get("card") else "")
-        if kind == "missing":
+        if kind == "missing" and not has:
             return "To shoot"
         gen = self.generator(shot)
+        if kind == "missing" and not gen:
+            return "Added"  # it was on the list to shoot, and there is a picture now
         return ("Generated" if has else "To generate") + (f" · {gen}" if gen else "")
 
     def to_make(self, shot: dict) -> str:
@@ -850,20 +865,26 @@ def make_deck(page: Page, dest: Path, scratch: Path) -> dict:
     folder = scratch / "deck"
     folder.mkdir(exist_ok=True)
     pictures: dict[str, tuple[Path, tuple[int, int] | None]] = {}
+    undrawn: list[str] = []
     for shot in shots:
         if not shot["frames"]:
             continue
         path = page.out_dir / shot["frames"][-1]["path"]
-        if path.suffix.lower() not in (".png", ".jpg", ".jpeg") or not path.is_file():
+        if not path.is_file():
             continue
+        # PowerPoint and Keynote do not all open a WebP, so it goes in as a JPEG.
+        native = path.suffix.lower() in (".png", ".jpg", ".jpeg")
         size = image_size(path)
-        if ffmpeg and (path.stat().st_size > 1_200_000 or (size and max(size) > 2200)):
+        if ffmpeg and (not native or path.stat().st_size > 1_200_000 or (size and max(size) > 2200)):
             small = folder / f"{shot['id']}.jpg"
             done = subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(path), "-vf",
                                    "scale=w=1800:h=1800:force_original_aspect_ratio=decrease", "-q:v", "3", str(small)],
                                   capture_output=True)
             if done.returncode == 0 and small.is_file():
-                path, size = small, image_size(small)
+                path, size, native = small, image_size(small), True
+        if not native:
+            undrawn.append(shot["id"])
+            continue
         pictures[shot["id"]] = (path, size)
 
     def label(s: Slide, x: float, y: float, w: float, text: str, colour: str, size: float = 8.5,
@@ -1066,7 +1087,8 @@ def make_deck(page: Page, dest: Path, scratch: Path) -> dict:
             out.append(("Plan", words.scrub(shot["rationale"]), 2))
         return out
 
-    count = len(shots)
+    # Numbers stay as planned when a shot is left out.
+    count = max(len(shots), *(int(x["n"]) for x in shots if str(x["n"]).isdecimal()), 0)
     segs = [(x, x["end"] - x["start"]) for x in in_cut]
     for shot in shown:
         s = Slide(f"Shot {shot['n']}", c["bg"])
@@ -1245,7 +1267,7 @@ def make_deck(page: Page, dest: Path, scratch: Path) -> dict:
             bits.append("Optional, not in the cut.")
         source = shot.get("source") or {}
         need = next((f["note"] for f in shot.get("flags") or [] if f.get("level") == "missing"), "")
-        if source.get("type") == "missing":
+        if words.picture(shot) == "To shoot":
             bits.append("To shoot." + (f" {need}" if need else ""))
         else:
             bits.append(words.picture(shot) + ".")
@@ -1324,7 +1346,6 @@ def make_deck(page: Page, dest: Path, scratch: Path) -> dict:
         optional_n = sum(1 for x in shots if not timed(x))
         label(s, M, SH - 30, 500, f"{optional_n} optional shot{'s' if optional_n != 1 else ''} listed, not in the cut"
               if optional_n else "Every shot is in the cut", c["p_muted"])
-        label(s, SW - M - 200, SH - 30, 200, "Exported by Shotkit", c["p_muted"], align="r")
         s.notes = ["The script, shot by shot: time, on-screen text, voiceover and what the picture is. Optional shots are "
                    "listed but are not in the cut. It is on paper so it prints."]
         slides.append(s)
@@ -1381,7 +1402,8 @@ def make_deck(page: Page, dest: Path, scratch: Path) -> dict:
     out = own_place(page.out_dir, dest / "storyboard.pptx")
     write_pptx(out, slides, title, str(data["rendered_at"]), theme_xml(c, display, body), master_xml(c))
     return {"file": str(out), "slides": len(slides), "with_text": True,
-            "missing": [x["id"] for x in shots if not x["frames"]]}
+            "missing": [x["id"] for x in shots if not x["frames"]], "undrawn": undrawn,
+            "embedded": {shot_id: sha256_file(path) for shot_id, (path, _) in pictures.items()}}
 
 
 # --------------------------------------------------------------------------
@@ -1526,7 +1548,9 @@ def make_edit(page: Page, dest: Path) -> dict:
     rows.writerow(["Shot", "Beat", "In", "Out", "Seconds", "Size", "Angle", "Move", "Focus", "What we see", "On screen", "Voice", "Sound", "Picture", "File"])
     for s in shots:
         source = s.get("source") or {}
-        picture = {"own": "Your footage", "design": "Drawn in code", "generate": "To generate", "missing": "To shoot"}.get(source.get("type"), "To generate")
+        has = bool(s["clips"] or s["frames"])
+        picture = {"own": "Your footage", "design": "Drawn in code", "missing": "Added" if has else "To shoot"}.get(
+            source.get("type"), "Generated" if has else "To generate")
         file = (s["clips"][-1]["path"] if s["clips"] else s["frames"][-1]["path"] if s["frames"] else "")
         rows.writerow(csv_cell(cell) for cell in [
             s["n"], s.get("beat") or "", timecode(s["start"]), timecode(s["end"]), f"{s['end'] - s['start']:g}",
@@ -1538,7 +1562,7 @@ def make_edit(page: Page, dest: Path) -> dict:
     (folder / "shot-list.csv").write_text(out.getvalue(), encoding="utf-8")
 
     # 2. Every on-screen line at its planned time, as subtitles an editor can import.
-    cues = []
+    cues = set()  # a line held across shots is on each of them, and is one subtitle
     for s in shots:
         for o in s["overlays"]:
             if not o.get("content"):
@@ -1546,10 +1570,9 @@ def make_edit(page: Page, dest: Path) -> dict:
             a = o.get("enter_at") if isinstance(o.get("enter_at"), (int, float)) else s["start"]
             b = o.get("exit_at") if isinstance(o.get("exit_at"), (int, float)) else s["end"]
             if b > a:
-                cues.append((a, b, str(o["content"])))
-    cues.sort()
+                cues.add((a, b, str(o["content"])))
     (folder / "text.srt").write_text(
-        "".join(f"{i}\n{srt_time(a)} --> {srt_time(b)}\n{text}\n\n" for i, (a, b, text) in enumerate(cues, 1)), encoding="utf-8")
+        "".join(f"{i}\n{srt_time(a)} --> {srt_time(b)}\n{text}\n\n" for i, (a, b, text) in enumerate(sorted(cues), 1)), encoding="utf-8")
 
     # 3. The cut as an edit decision list (CMX 3600). The record side starts at hour one.
     lines = [f"TITLE: {title[:60]}", "FCM: NON-DROP FRAME", ""]
@@ -1584,9 +1607,47 @@ def default_sizes(aspect: str | None) -> list[str]:
     return [own, "4x5"] if w / h < 0.8 else [own]
 
 
+def ready_to_send(data: dict, approval: dict) -> None:
+    """
+    Make a run's data fit to leave the team.
+
+    The team's own notes come off: what the critic said, what was flagged, why a picture was
+    picked and what it was picked over. The plan's words stay. An optional shot nobody filled
+    goes, and everything later moves up by its length, so the deck, the cut, the subtitles
+    and the edit list all run the same length.
+    """
+    empty = [s for s in data["shots"] if not s["frames"] and not s["clips"]]
+    cuts = [(s["start"], s["end"]) for s in empty if timed(s)]
+
+    def moved(at: float) -> float:
+        """The same moment once the empty shots are gone. A line held across shots starts and
+        ends in different ones, so this goes by the time and not by the shot."""
+        return round(at - sum(max(0.0, min(at, end) - start) for start, end in cuts), 3)
+
+    data["approvals"] = [{"what": approval["what"], "by": approval["by"], "at": approval["at"], "holds": True}]
+    data["shots"] = [s for s in data["shots"] if s not in empty]
+    for shot in data["shots"]:
+        for item, keys in [(shot, ("start", "end")), *((o, ("enter_at", "exit_at")) for o in shot["overlays"])] if cuts else []:
+            for key in keys:
+                if isinstance(item.get(key), (int, float)):
+                    item[key] = moved(item[key])
+        if cuts:  # a line that was only on screen during an empty shot
+            shot["overlays"] = [o for o in shot["overlays"] if not (
+                isinstance(o.get("enter_at"), (int, float)) and isinstance(o.get("exit_at"), (int, float))
+                and min(o["exit_at"], shot["end"]) <= max(o["enter_at"], shot["start"]))]
+        source = {k: v for k, v in (shot.get("source") or {}).items() if k not in ("why", "considered")}
+        made_by = next((c["generator"] for c in reversed(shot.get("critiques") or []) if c.get("generator")), None)
+        if made_by and source.get("type") in (None, "generate", "missing"):
+            source.setdefault("model", made_by)
+        shot.update(source=source, critiques=[], flags=[])
+
+
 def export(out_dir: Path, what: list[str], sizes: list[str] | None = None, music: Path | None = None,
-           browser: str | None = "find", web_fonts: bool = True) -> dict:
-    """Make the asked-for files. Returns what was made, and `skipped` for what could not be."""
+           browser: str | None = "find", web_fonts: bool = True, final: dict | None = None) -> dict:
+    """Make the asked-for files. Returns what was made, and `skipped` for what could not be.
+
+    `final` is the approval behind files that leave the team. See ready_to_send.
+    """
     out_dir = out_dir.resolve()
     if not (out_dir / "shots.json").is_file():
         raise Stop(f"no shots.json in {out_dir}")
@@ -1597,6 +1658,11 @@ def export(out_dir: Path, what: list[str], sizes: list[str] | None = None, music
     with tempfile.TemporaryDirectory() as tmp:
         scratch = Path(tmp)
         page = Page(out_dir, scratch, find_browser() if browser == "find" else browser, web_fonts)
+        report["unchecked"], clips = unchecked(page.out_dir, page.shots)  # before the notes are taken off
+        if final:
+            ready_to_send(page.data, final)
+        if all(isinstance(s.get("start"), (int, float)) for s in page.shots):
+            page.shots.sort(key=lambda s: s["start"])  # the cut follows the clock, as the edit list does
         for kind in asked:
             try:
                 if kind == "stills":
@@ -1611,6 +1677,8 @@ def export(out_dir: Path, what: list[str], sizes: list[str] | None = None, music
                 if what:  # asked for by name: it is an error, not something to skip
                     raise
                 report["skipped"].append(f"{kind}: {stop}")
+        signed = any(a.get("holds") and a.get("what") == "delivery" for a in page.data.get("approvals") or [])
+        report["unchecked_clips"] = clips if not signed and ("cut" in report or "edit" in report) else []
     return report
 
 
@@ -1632,6 +1700,8 @@ def say(report: dict, out_dir: Path) -> None:
         print(f"  deck     {r['slides']} slides. {rel(r['file'])}")
         if r["missing"]:
             print(f"           no frame yet, so the slide shows a panel that says what is still to make: {', '.join(r['missing'])}")
+        if r["undrawn"]:
+            print(f"           not shown, because a WebP frame needs ffmpeg to go in a deck: {', '.join(r['undrawn'])}")
     if "cut" in report:
         r = report["cut"]
         print(f"  cut      {r['seconds']:g} seconds, {r['shots']} shots, {r['clips']} of them clips. {rel(r['file'])}")
@@ -1646,18 +1716,51 @@ def say(report: dict, out_dir: Path) -> None:
             print(f"           no picture yet, named in the list as to make: {', '.join(r['missing'])}")
     for line in report["skipped"]:
         print(f"  skipped  {line}")
+    if report.get("unchecked"):
+        print(f"  note     no check has accepted the picture used for: {', '.join(report['unchecked'])}")
+    if report.get("unchecked_clips"):
+        print(f"  note     clips are not checked by anything, so watch them first: {', '.join(report['unchecked_clips'])}")
 
 
 # --------------------------------------------------------------------------
 # Selftest
 # --------------------------------------------------------------------------
 
+def _send_check() -> list[tuple[str, bool]]:
+    """An empty optional shot goes, and everything after it moves up by its length."""
+    def shot(n: int, start: float, end: float, clip: bool, kind: str = "generate") -> dict:
+        return {"id": f"shot_0{n}", "n": f"0{n}", "start": start, "end": end, "frames": [], "clips": [{"path": "x.mp4"}] if clip else [],
+                "critiques": [{"generator": "flux"}] if clip else [], "flags": [{"note": "private"}], "source": {"type": kind, "why": "private"},
+                "overlays": [{"id": "t", "content": "Hi", "enter_at": start + 0.5, "exit_at": end}]}
+
+    data = {"approvals": [], "shots": [shot(1, 0, 3, True), shot(2, 3, 5, False), shot(3, 5, 8, True, "missing"), shot(4, 8, 8, False)]}
+    ready_to_send(data, {"what": "delivery", "by": "Dana", "at": "2026-01-31T09:00:00Z", "note": "private"})
+    last = data["shots"][-1]
+
+    held = {"approvals": [], "shots": [shot(3, 5, 8, True), shot(1, 0, 3, True), shot(2, 3, 5, False)]}  # and not in time order
+    for one in held["shots"]:
+        one["overlays"] = [{"id": "h", "content": "Hold", "enter_at": 1.0, "exit_at": 7.5},
+                           {"id": "g", "content": "Gone", "enter_at": 3.2, "exit_at": 4.8}]
+    ready_to_send(held, {"what": "delivery", "by": "Dana", "at": "2026-01-31T09:00:00Z"})
+    return [
+        ("a line held across an empty shot keeps one start and one end, in any order of shots",
+         [(s["id"], s["start"], s["end"], [(o["id"], o["enter_at"], o["exit_at"]) for o in s["overlays"]]) for s in held["shots"]]
+         == [("shot_03", 3.0, 6.0, [("h", 1.0, 5.5)]), ("shot_01", 0.0, 3.0, [("h", 1.0, 5.5)])]),
+        ("an empty optional shot is left out of files to send, and the rest close up",
+         [(s["id"], s["start"], s["end"]) for s in data["shots"]] == [("shot_01", 0, 3), ("shot_03", 3.0, 6.0)]
+         and (last["overlays"][0]["enter_at"], last["overlays"][0]["exit_at"]) == (3.5, 6.0)),
+        ("a shot from the list to shoot that has its picture is not called still to shoot",
+         Words(data).picture(last).startswith("Generated")),
+        ("nothing private is left in the data", "private" not in str(data)),
+    ]
+
+
 def selftest() -> int:
     import json
     import xml.dom.minidom
 
     worked = Path(__file__).resolve().parent.parent / "skills" / "visual-asset-critic" / "examples" / "worked-run"
-    checks: list[tuple[str, bool]] = []
+    checks: list[tuple[str, bool]] = _send_check()
     notes: list[str] = []
     with tempfile.TemporaryDirectory() as tmp:
         run = Path(tmp) / "run"
@@ -1694,6 +1797,24 @@ def selftest() -> int:
             first = zf.read(f"ppt/slides/slide{kinds.index('Shot 01') + 1}.xml").decode()
             spoken = [zf.read(f"ppt/notesSlides/notesSlide{i}.xml").decode() for i in range(1, slide_count + 1)
                       if f"ppt/notesSlides/notesSlide{i}.xml" in names]
+        checks.append(("a run whose pictures were all checked exports with no note", report["unchecked"] == []))
+        swapped = Path(tmp) / "swapped"
+        shutil.copytree(worked, swapped)
+        from approve import approve as sign
+        sign(swapped, "Dana Reyes", "frames", None)
+        signed = export(swapped, ["deck"], browser=None)["deck"]["file"]
+        with zipfile.ZipFile(signed) as zf:
+            says = any("Approved: the frames" in zf.read(n).decode() for n in zf.namelist() if n.startswith("ppt/slides/slide"))
+        (swapped / "frames" / "round-3").mkdir()
+        shutil.copy(swapped / "frames" / "round-1" / "shot_01.png", swapped / "frames" / "round-3" / "shot_02.png")
+        (swapped / "clips" / "round-1").mkdir(parents=True)
+        (swapped / "clips" / "round-1" / "shot_01.mp4").write_bytes(b"clip")
+        after = export(swapped, ["deck", "edit"], browser=None)
+        with zipfile.ZipFile(after["deck"]["file"]) as zf:
+            still = any("Approved: the frames" in zf.read(n).decode() for n in zf.namelist() if n.startswith("ppt/slides/slide"))
+        checks.append(("the deck says the frames are approved, and stops when one is replaced by an unchecked one", says and not still))
+        checks.append(("the export names the picture no check accepted, and the clip", after["unchecked"] == ["shot_02"]
+                       and after["unchecked_clips"] == ["shot_01"]))
         checks.append(("the deck is a zip whose every part is well-formed XML", parsed))
         checks.append(("every part the deck points to is in the deck", targets_ok))
         checks.append(("every slide is declared in the content types", all(f"/ppt/slides/slide{i}.xml" in types for i in range(1, slide_count + 1))))
@@ -1731,6 +1852,13 @@ def selftest() -> int:
             own_kinds = [re.search(r'<p:cSld name="([^"]*)"', zf.read(f"ppt/slides/slide{i}.xml").decode()).group(1)
                          for i in range(1, len([n for n in parts if "/slides/" in n]) + 1)]
         everything = " ".join(said.values())
+        with zipfile.ZipFile(export(own, ["deck"], browser=None, final={"what": "delivery", "by": "Dana", "at": "2026-01-31T09:00:00Z"})["deck"]["file"]) as zf:
+            sent = " ".join(zf.read(n).decode() for n in zf.namelist() if n.endswith(".xml"))
+        private = ("on the light", "Also weighed", "Critic", "Hands on the desk, close. Not in")
+        checks.append(("a deck made to be sent leaves out the picks and the flags, and a draft keeps them",
+                       not any(p in sent for p in private) and all(p in everything for p in (private[0], private[1], private[3]))))
+        checks.append(("a deck does not name the tool that made it", "Exported by" not in everything))
+        checks.append(("and keeps the plan's own words", "A close detail, if one is shot" in sent or "portrait-room chocolate back" in sent))
         checks.append(("no slide or note names a picture by an internal id like m22", not MEDIA_ID.search(everything)))
         checks.append(("a picture of yours is named by its file", "Your photo \u00b7 portrait-room chocolate back" in everything))
         checks.append(("a timed shot gets a slide, an optional shot with no length does not",

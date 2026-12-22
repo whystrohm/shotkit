@@ -95,6 +95,10 @@ A video model starts from a shot's frame, so make and check the stills first.
 ~/.claude/shotkit-tools/sk generate output/ --model kling --yes
 ```
 
+A clip prompt may name the frame it starts from on its `# refs:` line, and a long piece
+always does. It has to be the shot's newest frame, and the only picture on the line. A
+shot that lists anything else is held back with the reason.
+
 Each clip is saved as `output/clips/round-N/shot_NN.mp4` and plays on the board under
 its frame. The clip length is the shortest the model offers that covers the shot.
 
@@ -153,7 +157,7 @@ form the model takes it, the seed from the prompt file, the reference pictures o
 |---|---|
 | `--shots shot_02,shot_04` | only these shots |
 | `--sketches` | make the sketches from `prompts/sketches/` into `sketches/` |
-| `--replace` | make a shot again when it already has a frame that has not been reviewed |
+| `--replace` | make a shot again when it already has a frame that has not been reviewed, or when an earlier round accepted it and there is a newer prompt |
 | `--sound` | ask a video model that offers sound to add it, without changing `shots.json` |
 | `--workers 3` | how many requests run at once |
 | `--max-jobs 20` | the most requests one run may send. A plan over it sends nothing and says how many it would have sent |

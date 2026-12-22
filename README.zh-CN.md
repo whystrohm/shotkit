@@ -60,7 +60,7 @@ Shotkit 插件负责规划镜头、检查画面并生成粗剪。Canvas 支持�
 
 可以先看[一次真实的 Canvas 运行](https://whystrohm.com/blog/shotkit-canvas-one-real-run)和[它的看板](https://whystrohm.com/shotkit/examples/whystrohm-how-we-work/board.html)。
 
-目前 Mac 下载版为 Canvas 3.8.1，Claude Code 插件为 3.10.1。
+目前 Mac 下载版为 Canvas 3.8.1，Claude Code 插件为 3.11.0。
 从 [最新版本页](https://github.com/whystrohm/shotkit/releases/latest) 的 **Assets** 下载
 `shotkit-canvas-v3.8.1.zip` 和对应的校验文件。
 
@@ -203,6 +203,8 @@ Claude 会查看每一张照片和每一段视频，把它们放到合适的镜�
 ```bash
 ~/.claude/shotkit-tools/sk approve output/ --by "姓名"                 # 确认计划
 ~/.claude/shotkit-tools/sk approve output/ --by "姓名" --what frames   # 确认已通过的画面
+~/.claude/shotkit-tools/sk approve output/ --by "姓名" --what delivery # 确认要交付的每个画面和片段
+~/.claude/shotkit-tools/sk deliver output/                            # 只用已确认的文件生成交付文件夹
 ```
 
 每次确认都是 `output/approvals/` 里的一个新文件，用哈希记录确认的是哪一版。

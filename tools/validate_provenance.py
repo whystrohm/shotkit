@@ -20,6 +20,9 @@ Checks:
      same verdict path is a real conflict, not a silent overwrite.
   9. Every frame on disk has a critique for its round. An unreviewed frame is the
      failure mode where a re-roll slips past the gate on a stale ACCEPT.
+     A round holds one picture per shot: two files under one shot id is an error, since
+     the tools could show one and check the other. A clip has no review yet, so a clip on
+     disk is a warning: nothing here says anyone looked at it.
  10. Every shot has at least one critique, and the latest verdict per shot is reported.
  11. Shots recorded as post_only still owe compositing work.
  12. Long form. A shot in a scene that ends on ACCEPT was compared with the picture of
@@ -59,9 +62,11 @@ from _shotkit import (
     find_frame,
     load_json,
     lock_picture,
+    other_clips,
     round_dirs,
     run_id_timestamp,
     sha256_file,
+    twin_pictures,
 )
 from validate_critique import _load_schema as _load_critique_schema
 from validate_critique import validate_doc as validate_critique_doc
@@ -93,6 +98,8 @@ class Report:
         # shots.json as read, and per (shot, round) what the critique compared the frame with
         self.shots_doc: dict | None = None
         self.compared: dict[tuple[str, int], list[dict]] = {}
+        # (shot id, round) -> the picture that check looked at, and its hash
+        self.reviewed: dict[tuple[str, int], tuple[str | None, str | None]] = {}
 
     def as_dict(self) -> dict:
         return {
@@ -326,6 +333,7 @@ def check_critiques(report: Report, run_doc: dict | None) -> None:
 
         if shot_id:
             report.compared[(shot_id, round_no)] = data.get("compared_to") or []
+            report.reviewed[(shot_id, round_no)] = (data.get("image_ref"), data.get("image_sha256"))
             entry = report.shots.setdefault(shot_id, {"rounds": {}})
             entry["rounds"][str(round_no)] = {
                 "verdict": data.get("verdict"),
@@ -367,6 +375,28 @@ def check_coverage(report: Report, run_doc: dict | None) -> None:
                     f"round {round_no}; it was never reviewed"
                 )
 
+    for round_no, shot, names in twin_pictures(report.output_dir):
+        report.errors.append(
+            f"coverage: round {round_no} of {shot} has {' and '.join(names)}. A round has one "
+            f"picture per shot; keep the one that was checked"
+        )
+
+    from approve import clips_in_use, status as approval_status  # here, because approve.py reads this module
+
+    signed = any(a["holds"] and a["what"] == "delivery" for a in approval_status(report.output_dir)[0])
+    clips = sorted(clips_in_use(report.output_dir))
+    if clips and not signed:
+        report.warnings.append(
+            f"coverage: the clips of {', '.join(clips)} are not covered by any check or approval. "
+            f"Watch them, then: sk approve <folder> --by \"Name\" --what delivery"
+        )
+    unused = [path for group in other_clips(report.output_dir, list(shot_ids)) for path in group]
+    if unused:
+        report.warnings.append(
+            f"coverage: no shot uses {', '.join(unused[:5])}" + (f" and {len(unused) - 5} more" if len(unused) > 5 else "")
+            + ". A shot uses the newest clip named for it: clips/round-N/<shot id>.mp4"
+        )
+
     for shot_id in shot_ids:
         entry = report.shots.get(shot_id)
         if not entry:
@@ -377,6 +407,21 @@ def check_coverage(report: Report, run_doc: dict | None) -> None:
         latest = max(int(r) for r in entry["rounds"])
         entry["latest_round"] = latest
         entry["latest_verdict"] = entry["rounds"][str(latest)]["verdict"]
+
+        # The picture in use has to be the picture that check looked at. When the reviewed
+        # file is gone, or is this one with new bytes, its hash check has said so already.
+        ref, digest = report.reviewed.get((shot_id, latest), (None, None))
+        in_use = find_frame(report.output_dir, shot_id)
+        named = in_use.parent.name[len("round-"):] if in_use and in_use.parent.name.startswith("round-") else ""
+        if named and str(int(named)) not in entry["rounds"]:
+            continue  # a round with no check at all, which is an error above
+        reviewed = report.output_dir / ref if isinstance(ref, str) else None
+        if digest and in_use and reviewed and reviewed.is_file() and not in_use.samefile(reviewed) \
+                and sha256_file(in_use) != digest:
+            report.errors.append(
+                f"coverage: the round {latest} check of {shot_id} looked at {ref}, and the picture "
+                f"in use is {in_use.relative_to(report.output_dir)}; that one was never reviewed"
+            )
 
     for shot_id in report.shots:
         if shot_ids and shot_id not in shot_ids:
@@ -693,6 +738,58 @@ def selftest() -> int:
             print("  FAIL  selftest: --frames-optional let an edited frame through")
             ok = False
 
+    # Two pictures under one shot id in one round, and a clip nothing has checked.
+    with tempfile.TemporaryDirectory() as tmp:
+        scratch = Path(tmp) / "run"
+        shutil.copytree(WORKED_RUN, scratch)
+        (scratch / "clips" / "round-1").mkdir(parents=True)
+        (scratch / "clips" / "round-1" / "shot_01.mp4").write_bytes(b"clip")
+        clip = validate_tree(scratch)
+        (scratch / "clips/round-1/shot_02 final.mov").write_bytes(b"clip")
+        stray = validate_tree(scratch)
+        (scratch / "clips/round-1/shot_02 final.mov").unlink()
+        shutil.copy(scratch / "frames/round-1/shot_01.png", scratch / "frames/round-2/shot_02.jpg")
+        twin = validate_tree(scratch)
+        (scratch / "frames/round-2/shot_02.jpg").unlink()
+        (scratch / "frames/round-02").mkdir()
+        shutil.copy(scratch / "frames/round-1/shot_01.png", scratch / "frames/round-02/shot_02.png")
+        split = validate_tree(scratch)
+        shutil.rmtree(scratch / "frames/round-02")
+        review = scratch / "critiques/round-2/shot_02.critique.json"
+        said = json.loads(review.read_text())
+        said["image_ref"] = "frames/round-1/shot_02.png"
+        said["image_sha256"] = sha256_file(scratch / said["image_ref"])
+        review.write_text(json.dumps(said))
+        shutil.copy(scratch / "frames/round-1/shot_01.png", scratch / "frames/round-2/shot_02.png")
+        elsewhere = validate_tree(scratch)
+        shutil.copy(WORKED_RUN / "frames/round-2/shot_02.png", scratch / "frames/round-2/shot_02.png")
+        shutil.copy(WORKED_RUN / "critiques/round-2/shot_02.critique.json", review)
+        (scratch / "critiques/round-3").mkdir()
+        third = json.loads(review.read_text())
+        third["round"] = 3
+        (scratch / "critiques/round-3/shot_02.critique.json").write_text(json.dumps(third))
+        (scratch / "generated").mkdir()
+        shutil.copy(scratch / "frames/round-1/shot_01.png", scratch / "generated/shot_02.png")
+        again = validate_tree(scratch)
+        third["image_ref"], third["image_sha256"] = said["image_ref"], said["image_sha256"]
+        (scratch / "critiques/round-3/shot_02.critique.json").write_text(json.dumps(third))
+        later = validate_tree(scratch)
+        for label, good in (
+            ("a clip is named as not checked, and is not an error",
+             not clip.errors and any("clips of shot_01" in w for w in clip.warnings)),
+            ("a clip named for no shot is named, and is not an error",
+             not stray.errors and any("no shot uses clips/round-1/shot_02 final.mov" in w for w in stray.warnings)),
+            ("two pictures for one shot in one round is an error",
+             any("shot_02.jpg and frames/round-2/shot_02.png" in e for e in twin.errors)),
+            ("two folders for one round is an error", any("frames/round-02/shot_02.png" in e for e in split.errors)),
+            ("a check that looked at another picture does not cover the one in use",
+             any("never reviewed" in e for e in elsewhere.errors)),
+            ("nor does a later check that names an old picture", any("never reviewed" in e for e in later.errors)),
+            ("a picture checked again later is still checked, with an old generated/ copy about", not again.errors),
+        ):
+            print(f"  {'ok  ' if good else 'FAIL'}  selftest: {label}")
+            ok = ok and good
+
     # Long form. Give the worked run a scene, a lock with a picture, and a master, and
     # prove an accepted frame has to have been compared with them.
     with tempfile.TemporaryDirectory() as tmp:
@@ -802,8 +899,19 @@ def main() -> int:
         print("       python tools/validate_provenance.py --examples")
         print("       python tools/validate_provenance.py --selftest")
         return 2
+    if any(a in ("--selftest", "--examples") for a in args) and any(not a.startswith("-") for a in args):
+        # Both ignore the folder, so a gate given one of them would pass without looking.
+        print("ERROR: --selftest and --examples check this tool, not a folder. Leave one of them out")
+        return 2
     if "--selftest" in args:
         return selftest()
+
+    known = {"--require-accept", "--frames-optional", "--json", "--examples", "--selftest"}
+    unknown = [a for a in args if a.startswith("-") and a not in known]
+    if unknown:
+        # A misspelled gate that is ignored is a gate that passes.
+        print(f"ERROR: unknown option {unknown[0]}. Known: {', '.join(sorted(known))}")
+        return 2
 
     require_accept = "--require-accept" in args
     as_json = "--json" in args

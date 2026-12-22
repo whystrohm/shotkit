@@ -250,13 +250,14 @@ every time, without being asked:
 | "make the frames", "generate", names fal | See "Making frames and clips" below |
 | "make the clips", "animate these" | `SK generate output/ --model kling`, same rule |
 | "I approve", "the client signed off", names who approved | `SK approve output/ --by "<their name>"`, with `--what frames` for the frames, then `SK board output/`. Only when a person says so, and with the name they give. Never approve on your own, and never invent a name |
+| "send the final", "deliver it", "the approved version", "final files for the client" | `SK deliver output/`, for the deck and the editor's files, or add `cut` or `stills`. If it says nobody approved, show the user the pictures and the clips, ask who has looked at all of them, and record that with `SK approve output/ --by "<their name>" --what delivery`. Never do that on your own. Give them the whole folder it names, and tell them to open the finished files before sending |
 | "a shot list", "for the editor", "an EDL", "subtitles", "hand this to my editor", "what do I shoot" | `SK export output/ edit`. It writes `shot-list.csv` in a crew's words, `text.srt` and `cut.edl` to `output/export/edit/`. Needs nothing installed |
 | "draw the screens", "do not generate it", "make it from the brand", or a shot that shows interface, data or words | See "Frames drawn in code" |
 | "export", "give me the stills", "a carousel", "a deck", "a PowerPoint", "a rough cut", "something I can play" | `SK export output/ stills`, `deck` or `cut`, or `SK export output/` for everything. Say where the files are (`output/export/`) and repeat what the tool reports as left out or skipped. Stills need Chrome, Edge, Brave or Chromium. The cut needs `ffmpeg`. If one is missing, say which and that the deck still works |
 | "use my photos", names a folder, or files were dropped on the board | See "Starting from the user's own photos and clips" |
 | "fill the gaps", "make the bridges" | `SK generate output/ --model flux` for stills, `--model kling` for bridges, same rule. Shots on the user's own media are skipped. |
 | "open the board" | `SK board output/ --open` |
-| "send this to the client" | `SK preview output/`, and give them `output/preview.html` |
+| "send this to the client" | `SK preview output/ --inline-images --no-web-fonts`, and give them `output/preview.html`. Without those options the page loses its pictures when it leaves the folder |
 
 ## Making frames and clips
 

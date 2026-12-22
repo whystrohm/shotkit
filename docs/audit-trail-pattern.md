@@ -167,8 +167,11 @@ could not be true. The mechanism is now shipped, so the claim is now safe to mak
 `sk approve output/ --by "Name"` records the second thing: who approved, when, and what,
 by hash. Add `--what frames` once every shot is accepted. Each approval is a new file in
 `output/approvals/`, so `run.json` and the pinned plan are not edited. `sk validate` and
-the board say when an approval no longer holds because the plan or a reviewed frame
-changed after it.
+the board say when an approval no longer holds because the plan, the on-screen text, the
+brand lock or a reviewed frame changed after it, or because a newer frame that nobody has
+checked took its place. No check watches clips. `--what delivery`, from 3.11.0, is a
+person's approval of every picture and every clip that ships, and `sk deliver` makes the
+files from exactly those. See [Export](export.md#send-only-what-was-approved).
 
 The name is whatever was typed. It is a record, not a signature. If you need proof of
 identity, keep that in the system you already use for sign-off.

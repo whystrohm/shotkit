@@ -35,7 +35,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shotkit import (  # noqa: E402
-    IMAGE_EXTS, SHOT_ID_RE, Stop, inside, iso_instant, links_work, load_json, own_file, own_folder, own_place,
+    IMAGE_EXTS, SHOT_ID_RE, Stop, files_named, inside, iso_instant, links_work, load_json, own_file, own_folder, own_place,
     sha256_file,
 )
 
@@ -318,7 +318,7 @@ def place(out_dir: Path, replace: bool = False) -> tuple[list[str], list[str]]:
         item["shots"].append(shot_id)
         frames = out_dir / "frames" / "round-1"
         reviewed = (out_dir / "critiques" / "round-1" / f"{shot_id}.critique.json").exists()
-        have_frame = next((frames / f"{shot_id}.{e}" for e in IMAGE_EXTS if (frames / f"{shot_id}.{e}").exists()), None)
+        have_frame = next(iter(files_named(frames, shot_id, IMAGE_EXTS)), None)
         ext = src.suffix.lstrip(".").lower()
         if item["kind"] == "photo":
             if have_frame and (reviewed or not replace):
@@ -341,7 +341,7 @@ def place(out_dir: Path, replace: bool = False) -> tuple[list[str], list[str]]:
         clips = out_dir / "clips" / "round-1"
         clips.mkdir(parents=True, exist_ok=True)
         dest = clips / f"{shot_id}.{ext}"
-        old = [clips / f"{shot_id}.{e}" for e in CLIP_EXTS if (clips / f"{shot_id}.{e}").exists()]
+        old = files_named(clips, shot_id, CLIP_EXTS)
         if old and not replace:
             done.append(f"{shot_id}: keeps {old[0].relative_to(out_dir)}")
         else:

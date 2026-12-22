@@ -315,9 +315,12 @@ light may wrap across lines in the file. Whitespace is collapsed before the matc
 
 ### What a clip's prompt carries
 
-A clip starts from the shot's accepted still, listed under `# refs:`. The tool checks
-only that a still is listed. It does not check that the still was accepted. A clip that
-starts from a still of another scene is warned.
+A clip starts from the shot's accepted still, listed under `# refs:`. List that one frame
+and nothing else: `sk generate` sends a clip with the frame it starts from, and holds back
+a shot whose line also names a lock picture. A bridge between two shots may list its two
+frames. Name the shot's newest frame; an older one is held back too. The tool checks only
+that a still is listed. It does not check that the still was accepted. A clip that starts
+from a still of another scene is warned.
 
 Its prompt says what moves, in what order, how many times, and what the camera does. It
 does not repeat a lock sentence or the look: describing them again invites the generator

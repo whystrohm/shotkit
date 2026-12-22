@@ -856,6 +856,8 @@ def main() -> int:
         return 1
     out_path.write_text(html_out, encoding="utf-8")
     print(f"  wrote {out_path}")
+    if not args.inline_images and any(shot["image_path"] for shot in context["shots"]):
+        print("  note  the pictures are read from this folder. To send the page on its own, add --inline-images")
     for warn in warnings:
         print(f"  warn  {warn}")
     return 0

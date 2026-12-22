@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -83,6 +84,7 @@ SNAPSHOT_TAKEN_RE = re.compile(r"<!--\s*snapshot taken:\s*(.+?)\s*-->")
 SNAPSHOT_SOURCE_RE = re.compile(r"<!--\s*source:\s*(.+?)\s*-->")
 
 IMAGE_EXTS = ("png", "jpg", "jpeg", "webp")
+CLIP_EXTS = ("mp4", "mov", "m4v", "webm")
 
 
 # --------------------------------------------------------------------------
@@ -138,7 +140,7 @@ def load_json(path: Path) -> tuple[dict | list | None, str | None]:
         return (None, f"file does not exist: {path}")
     try:
         return (json.loads(path.read_text(encoding="utf-8")), None)
-    except json.JSONDecodeError as e:
+    except ValueError as e:  # not JSON, or not text at all
         return (None, f"invalid JSON: {e}")
     except OSError as e:
         return (None, f"cannot read: {e}")
@@ -353,9 +355,31 @@ def round_dirs(output_dir: Path, kind: str) -> list[tuple[int, Path]]:
         # A round folder that is a link out of the run folder is not this run's round.
         if child.is_dir() and child.name.startswith("round-") and inside(output_dir, child):
             suffix = child.name[len("round-"):]
-            if suffix.isdigit():
+            if suffix.isascii() and suffix.isdigit():
                 found.append((int(suffix), child))
     return sorted(found)
+
+
+def files_named(directory: Path, stem: str, exts: tuple[str, ...]) -> list[Path]:
+    """
+    The files called `stem` with one of these extensions, in the order of `exts`.
+
+    A camera or an app can write .PNG or .MOV. Most Linux disks hold that as a different name
+    from .png, so asking for the usual spelling alone would miss it there and find it on a Mac.
+
+    `stem` is only ever compared with the names in the folder and never made into a path, so
+    a name such as ../secret finds nothing, whoever sent it.
+    """
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        return []
+    found = []
+    for ext in exts:
+        usual = f"{stem}.{ext}"
+        same = [name for name in names if name.lower() == usual.lower()]
+        found += sorted(same, key=lambda name: name != usual)  # the usual spelling first
+    return [directory / name for name in found if (directory / name).exists()]
 
 
 def find_frame(output_dir: Path, shot_id: str, round_no: int | None = None) -> Path | None:
@@ -369,17 +393,74 @@ def find_frame(output_dir: Path, shot_id: str, round_no: int | None = None) -> P
     if round_no is not None:
         candidates = [(n, p) for n, p in candidates if n == round_no]
     for _, directory in reversed(candidates):
-        for ext in IMAGE_EXTS:
-            candidate = directory / f"{shot_id}.{ext}"
+        for candidate in files_named(directory, shot_id, IMAGE_EXTS):
             if own_file(output_dir, candidate):
                 return candidate
-    legacy = output_dir / "generated"
-    if legacy.is_dir():
-        for ext in IMAGE_EXTS:
-            candidate = legacy / f"{shot_id}.{ext}"
-            if own_file(output_dir, candidate):
-                return candidate
+    for candidate in files_named(output_dir / "generated", shot_id, IMAGE_EXTS):
+        if own_file(output_dir, candidate):
+            return candidate
     return None
+
+
+def find_clip(output_dir: Path, shot_id: str) -> Path | None:
+    """The clip in use for a shot: the newest round's, in the order the board looks for them."""
+    for _, directory in reversed(round_dirs(output_dir, "clips")):
+        for path in files_named(directory, shot_id, CLIP_EXTS):
+            if own_file(output_dir, path):
+                return path
+    return None
+
+
+def other_clips(output_dir: Path, shot_ids: list[str]) -> tuple[list[str], list[str]]:
+    """
+    Clip files the tools do not use: (rivals, strays).
+
+    A rival is named for a shot and sits beside or after the clip in use, so someone looking
+    in the folder could take it for the one that ships: shot_01.mov next to shot_01.mp4. A stray is named for no shot in
+    the plan, such as "shot_02 final.mov", or lies outside the round folders. An older round of a shot is neither.
+    """
+    def is_clip(path: Path) -> bool:
+        return path.suffix.lstrip(".").lower() in CLIP_EXTS and not path.name.startswith(".") and path.is_file()
+
+    in_use = {shot: find_clip(output_dir, shot) for shot in shot_ids}
+    rounds = {shot: int(path.parent.name[len("round-"):]) for shot, path in in_use.items() if path}
+    base = output_dir / "clips"
+    loose = sorted(base.iterdir()) if base.is_dir() and inside(output_dir, base) else []
+    rivals, strays = [], [str(path.relative_to(output_dir)) for path in loose if is_clip(path)]
+    for round_no, directory in round_dirs(output_dir, "clips"):
+        for path in sorted(directory.iterdir()):
+            if not is_clip(path):
+                continue
+            shot = next((s for s in (path.stem, path.stem.lower()) if s in in_use), None)
+            if shot is None:
+                strays.append(str(path.relative_to(output_dir)))
+            elif not (in_use[shot] and path.samefile(in_use[shot])) and round_no >= rounds.get(shot, 0):
+                rivals.append(str(path.relative_to(output_dir)))
+    return rivals, strays
+
+
+def twin_pictures(output_dir: Path) -> list[tuple[int, str, list[str]]]:
+    """
+    Shots with more than one picture in one round: [(round, shot id, paths)].
+
+    A round holds one picture per shot. With shot_02.png beside shot_02.jpg the tools can
+    show one and check the other, so neither the review nor an approval means anything.
+    Two folders for one round (round-2 and round-02) are the same trap. The old flat
+    generated/ folder counts for a shot that has nothing in frames/, which is when it is used.
+    """
+    names: dict[tuple[int, str], list[str]] = {}
+
+    def collect(round_no: int, directory: Path, skip: set[str]) -> None:
+        for path in sorted(directory.iterdir()):
+            if path.suffix.lstrip(".").lower() in IMAGE_EXTS and SHOT_ID_RE.match(path.stem) and path.stem not in skip:
+                names.setdefault((round_no, path.stem), []).append(str(path.relative_to(output_dir)))
+
+    for round_no, directory in round_dirs(output_dir, "frames"):
+        collect(round_no, directory, set())
+    legacy = output_dir / "generated"
+    if legacy.is_dir() and inside(output_dir, legacy):
+        collect(1, legacy, {shot for _, shot in names})
+    return [(round_no, shot, found) for (round_no, shot), found in sorted(names.items()) if len(found) > 1]
 
 
 def inside(root: Path, path: Path) -> bool:
@@ -524,7 +605,7 @@ def lock_picture(output_dir: Path, lock: dict) -> Path | None:
         return None
     named = folder_ref(output_dir, lock.get("image"))[1]
     candidates = [named] if named is not None else []
-    candidates += [output_dir / "locks" / f"{lock_id}.{ext}" for ext in IMAGE_EXTS]
+    candidates += files_named(output_dir / "locks", lock_id, IMAGE_EXTS)
     for path in candidates:
         if own_file(output_dir, path) and is_picture(path):
             return path

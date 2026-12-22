@@ -235,6 +235,12 @@ def check_refs(label: str, sid: str, refs: list[str], lf: dict, out_dir: Path | 
     return (ref_locks, ref_frames, errors, warnings)
 
 
+def takes_two_ends(shot: dict) -> bool:
+    """Whether the shot is a bridge: a clip that starts on one shot and ends on another."""
+    source = shot.get("source") if isinstance(shot.get("source"), dict) else {}
+    return bool(source.get("type") == "generate" and source.get("start") and source.get("end"))
+
+
 def check_long_block(label: str, block: dict, shot: dict, lf: dict, motion: bool,
                      out_dir: Path | None, takes_refs: bool | None = None
                      ) -> tuple[list[str], list[str]]:
@@ -273,6 +279,17 @@ def check_long_block(label: str, block: dict, shot: dict, lf: dict, motion: bool
             warnings.append(
                 f"{label}: {sid} is a clip and starts from a still of another scene. Its first "
                 f"frame is a still of {scene_id}, as a rule the shot's own"
+            )
+        if ref_locks or len(block["refs"]) > 2 or (len(block["refs"]) == 2 and not takes_two_ends(shot)):
+            warnings.append(
+                f"{label}: {sid} is a clip and lists more than the frame it starts from under "
+                f"'# refs:'. sk generate sends a clip with that one frame, so it holds this shot "
+                f"back until the other pictures are off the line"
+            )
+        elif ref_frames and sid not in ref_frames and not takes_two_ends(shot):
+            warnings.append(
+                f"{label}: {sid} is a clip and names another shot's frame. sk generate starts a clip "
+                f"from the shot's own newest frame, and holds back one that names another"
             )
         for lk in named + looks:
             sentence = lk.get("sentence")

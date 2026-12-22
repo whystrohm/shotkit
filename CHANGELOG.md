@@ -4,6 +4,88 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [3.11.0] - 2026-12-22
+
+A delivery that can be checked. Until now an export was made from whatever was newest, and
+nothing tied the files you sent to the ones a person had approved. Clips had no approval
+at all.
+
+### Added
+
+- **`sk approve output/ --by "Name" --what delivery`.** A person approves what ships: every
+  picture in use, which a check has accepted, and every clip in use, which they have
+  watched. Each is recorded by hash. Change, add or remove one and the approval ends.
+- **`sk deliver output/`.** Makes the deck and the editor's files from the approved pictures
+  and clips and nothing else, in `output/export/deliveries/<id>/`. Add `cut` or `stills`
+  for those. It refuses, and says why, when nobody approved, when something changed since,
+  or when a file came out incomplete. A finished delivery is never written over. Its deck
+  leaves out the team's own notes: the critic's words, flags, and why a picture was picked.
+- **`sk deliver --verify <folder>`.** Checks a delivery on any computer, without the
+  project. It names a file that changed, went missing or was added.
+
+`sk export` still makes drafts from an unfinished run, as before.
+
+### Fixed
+
+- A WebP frame shows in the deck, as a JPEG copy, when `ffmpeg` is installed. Before, its
+  slide said the frame was still to make. Without `ffmpeg` the export now names it.
+- The shot list calls a finished picture "Generated". Before, it always said "To generate".
+- The deck no longer says "Exported by Shotkit" on its script sheet. The guide already said
+  no such line is added.
+- On Linux, a picture or clip with its extension in capitals, such as `shot_02.PNG`, is
+  used. Before, the tools passed over it there and used an older one.
+- A line held on screen across shots is one subtitle in `text.srt`, not one for each shot.
+- The rough cut follows the plan's times when the shots are listed in another order, as the
+  edit list already did.
+- A shot planned as still to shoot is no longer called "To shoot" once its picture is there.
+- Two approvals recorded in the same second keep their order, so the later one counts.
+
+### Changed
+
+- `sk validate` and `sk export` no longer warn about clips nobody checked once a delivery
+  approval covers them.
+- `sk validate` names a clip file that no shot uses, such as `shot_02 final.mov`, or a second
+  clip beside the one in use.
+
+## [3.10.2] - 2026-12-22
+
+Review fixes. A check that should have failed could pass, an approval could outlive the
+picture it was given for, and clips with a character in them could not be made.
+
+### Fixed
+
+- **`sk validate` fails a run with no `run.json`.** Before, it skipped the run check and
+  passed, with `--require-accept` too. A misspelled option is now an error, not ignored,
+  and the folder may come before or after the options.
+- **An approval of the frames ends when a newer frame takes over.** Before, a frame made
+  after the approval and never checked was shown and exported while the approval still
+  held, and the deck still said "Approved".
+- **Two pictures for one shot in one round is an error.** With `shot_02.png` beside
+  `shot_02.jpg`, the check could read one and the board and the export use the other. Two
+  folders for one round, `round-2` and `round-02`, count too.
+- **A check has to have looked at the picture in use.** `sk validate` now fails a shot
+  whose newest check names some other picture.
+- **A stray prompt no longer pays for an accepted frame again.** `sk generate` skips a
+  shot whose newest check accepted its frame, even when a later prompt file names it. Add
+  `--replace` to make it again.
+- **A frame made again in another format replaces the old file**, and no longer leaves both.
+- **Clips with a character in them are made.** The prompt rules ask a clip to name its
+  start frame under `# refs:`, and `sk generate` skipped every clip that did. It now starts
+  the clip from that frame. It holds the clip back when the line names anything but the
+  shot's own newest frame. A bridge may name the frames of the two shots it joins.
+
+### Changed
+
+- An approval also records the on-screen text and the brand lock, and ends when either
+  changes. Moving text on the live board counts. An approval made before 3.10.2 is held
+  only to what it recorded.
+- `sk export` names every picture in use that no check accepted, and every clip it used.
+  Clips have no check yet, and `sk validate` warns when a run has them.
+- `sk validate` on a Canvas draft says it is a draft that still has to be planned, not a
+  list of missing fields.
+- `sk preview` says that its pictures are read from the folder, and that `--inline-images`
+  makes one file that can be sent. The preview skill uses it for sharing.
+
 ## [3.10.1] - 2026-12-16
 
 A security fix for run folders that come from someone else, and two fixes to the rough cut

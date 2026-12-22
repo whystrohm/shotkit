@@ -48,6 +48,7 @@ from _shotkit import (
     TEXT_ID_RE,
     as_overlay_ids,
     capability_map,
+    files_named,
     folder_ref,
     inside,
     is_picture,
@@ -279,15 +280,12 @@ def read_frames(out_dir: Path, shot_id: str, inline: bool) -> list[dict]:
     """Every frame on disk for a shot, oldest round first."""
     frames: list[dict] = []
     for round_no, directory in round_dirs(out_dir, "frames"):
-        for ext in IMAGE_EXTS:
-            path = directory / f"{shot_id}.{ext}"
+        for path in files_named(directory, shot_id, IMAGE_EXTS):
             if own_file(out_dir, path):
                 frames.append(frame_entry(out_dir, path, round_no, inline))
                 break
     if not frames:
-        legacy = out_dir / "generated"
-        for ext in IMAGE_EXTS:
-            path = legacy / f"{shot_id}.{ext}"
+        for path in files_named(out_dir / "generated", shot_id, IMAGE_EXTS):
             if own_file(out_dir, path):
                 frames.append(frame_entry(out_dir, path, 1, inline))
                 break
@@ -298,8 +296,7 @@ def read_sketches(out_dir: Path, shot_id: str, inline: bool) -> list[dict]:
     """Every generated sketch of a shot, oldest round first: sketches/round-N/<shot>.<ext>."""
     found: list[dict] = []
     for round_no, directory in round_dirs(out_dir, "sketches"):
-        for ext in IMAGE_EXTS:
-            path = directory / f"{shot_id}.{ext}"
+        for path in files_named(directory, shot_id, IMAGE_EXTS):
             if own_file(out_dir, path):
                 found.append(frame_entry(out_dir, path, round_no, inline))
                 break
@@ -310,8 +307,7 @@ def read_clips(out_dir: Path, shot_id: str) -> list[dict]:
     """Every clip on disk for a shot, oldest round first. Clips are never inlined."""
     clips: list[dict] = []
     for round_no, directory in round_dirs(out_dir, "clips"):
-        for ext in CLIP_EXTS:
-            path = directory / f"{shot_id}.{ext}"
+        for path in files_named(directory, shot_id, CLIP_EXTS):
             if own_file(out_dir, path):
                 rel = str(path.relative_to(out_dir))
                 clips.append({"round": round_no, "path": rel, "src": rel, "bytes": path.stat().st_size})
@@ -1369,8 +1365,7 @@ def save_frame(out_dir: Path, shot_id: str, content_type: str, body: bytes) -> t
     if not inside(out_dir, directory / "x"):
         return (409, {"error": f"frames/round-{target} is a link out of this folder, so nothing was written there."})
     directory.mkdir(parents=True, exist_ok=True)
-    for old in IMAGE_EXTS:
-        stale = directory / f"{shot_id}.{old}"
+    for stale in [directory / f"{shot_id}.{old}" for old in IMAGE_EXTS] + files_named(directory, shot_id, IMAGE_EXTS):
         if stale.exists() or stale.is_symlink():
             stale.unlink()
     path = directory / f"{shot_id}.{ext}"

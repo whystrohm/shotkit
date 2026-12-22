@@ -112,6 +112,7 @@ run "critique: fixtures"             "$TOOLS/validate_critique.py" --examples
 # Provenance chain
 run "provenance: selftest"           "$TOOLS/validate_provenance.py" --selftest
 run "approvals: selftest"            "$TOOLS/approve.py" --selftest
+run "deliver: selftest"              "$TOOLS/deliver.py" --selftest
 run "provenance: worked run"         "$TOOLS/validate_provenance.py" --examples --require-accept
 run "provenance: long-form example"  "$TOOLS/validate_provenance.py" \
   skills/long-form-architect/examples/the-orchard-three-scenes
@@ -129,6 +130,7 @@ run "contracts: schemas and examples" "$TOOLS/validate_contracts.py"
 # Tools that ship as part of the workflow
 run "preview renderer: selftest"     "$TOOLS/shots-to-html.py" --selftest
 run "board: selftest"                "$TOOLS/board.py" --selftest
+run "validate: the gate"              "$TOOLS/test_validate.py"
 run "workspace: CLI bridge"          "$TOOLS/test_workspace.py"
 run "generate: selftest"             "$TOOLS/generate.py" --selftest
 run "media: selftest"                "$TOOLS/media.py" --selftest

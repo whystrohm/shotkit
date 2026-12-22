@@ -62,7 +62,10 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from _shotkit import IMAGE_EXTS, SHOT_ID_RE, folder_ref, inside, is_picture, iso_instant, load_json, own_file, round_dirs
+from _shotkit import (
+    CLIP_EXTS, IMAGE_EXTS, SHOT_ID_RE, files_named, folder_ref, inside, is_picture, iso_instant, load_json, own_file, round_dirs,
+    sha256_file,
+)
 
 TOOLS = Path(__file__).resolve().parent
 MODELS_FILE = TOOLS / "fal-models.json"
@@ -505,12 +508,8 @@ def parse_params(text: str) -> dict:
 
 
 def existing(out_dir: Path, kind: str, round_no: int, shot_id: str) -> Path | None:
-    exts = IMAGE_EXTS if kind in ("frames", "sketches") else ("mp4", "mov", "m4v", "webm")
-    for ext in exts:
-        path = out_dir / kind / f"round-{round_no}" / f"{shot_id}.{ext}"
-        if path.exists():
-            return path
-    return None
+    exts = IMAGE_EXTS if kind in ("frames", "sketches") else CLIP_EXTS
+    return next(iter(files_named(out_dir / kind / f"round-{round_no}", shot_id, exts)), None)
 
 
 def newest_frame(out_dir: Path, shot_id: str) -> Path | None:
@@ -544,6 +543,17 @@ def accepted_earlier(out_dir: Path, reviews: str, shot_id: str, round_no: int) -
     return False
 
 
+def last_verdict(out_dir: Path, shot_id: str, round_no: int) -> str | None:
+    """What the newest check before this round said about a shot's frame."""
+    for n, directory in reversed(round_dirs(out_dir, "critiques")):
+        path = directory / f"{shot_id}.critique.json"
+        if n < round_no and own_file(out_dir, path):
+            data, err = load_json(path)
+            if not err and isinstance(data, dict):
+                return str(data.get("verdict") or "").upper() or None
+    return None
+
+
 def resolve_refs(out_dir: Path, refs: list[str]) -> tuple[list[Path], str | None]:
     """The reference pictures a prompt names, as files of this run, or the reason one is not.
 
@@ -558,6 +568,37 @@ def resolve_refs(out_dir: Path, refs: list[str]) -> tuple[list[Path], str | None
             return [], f"'{ref}' under '# refs:' is not a picture"
         found.append(path)
     return found, None
+
+
+def start_frame(out_dir: Path, refs: list[Path], frame: Path | None, end_frame: Path | None,
+                stills: list[Path | None]) -> tuple[Path | None, str | None]:
+    """
+    The frame a clip starts from when its prompt names one under `# refs:`, or why not.
+
+    A clip is sent with its start frame, and a bridge with its two ends. Any other picture
+    on the line would be left out of a request that is paid for, so the shot is held back.
+    `stills` are the frames of the two shots a bridge joins, which its prompt may name even
+    when the bridge starts on the last frame kept from a clip.
+    """
+    named = [r.resolve() for r in refs]
+
+    def is_one_of(ref: Path, allowed: list[Path | None]) -> bool:
+        return any(p is not None and p.exists() and ref.samefile(p) for p in allowed)
+
+    if end_frame is not None:
+        if all(is_one_of(r, [frame, end_frame, *stills]) for r in named):
+            return frame, None
+        return None, "its prompt names a picture under '# refs:' that is not one of the two frames it bridges"
+    if len(named) != 1:
+        return None, ("a clip is sent with one picture, the frame it starts from. List only that frame "
+                      "under '# refs:', as frames/round-N/<shot>.<ext>")
+    if frame is None:
+        return None, "no frame of its own to start the clip from"
+    if not is_one_of(named[0], [frame]):
+        return None, (f"its prompt starts from {refs[0].relative_to(out_dir)}, and the shot's newest frame is "
+                      f"{frame.relative_to(out_dir)}. A clip starts from its own newest frame: name that one "
+                      "picture under '# refs:'")
+    return frame, None
 
 
 def load_models() -> dict:
@@ -633,6 +674,10 @@ def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | N
         if sketches and not replace and accepted_earlier(out_dir, reviews, shot_id, round_no):
             skipped.append((shot_id, "its sketch is approved in an earlier round. Add --replace to make it again"))
             continue
+        if not video and not sketches and not replace and last_verdict(out_dir, shot_id, round_no) == "ACCEPT":
+            # A later prompt file that happens to name the shot is not a decision to pay for it again.
+            skipped.append((shot_id, "its frame is accepted in an earlier round. Add --replace to make it again"))
+            continue
         if have and not video and reviewed:
             skipped.append((shot_id, f"round {round_no} {'sketch' if sketches else 'frame'} is reviewed and stays as it is"))
             continue
@@ -656,19 +701,24 @@ def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | N
             # The prompt was written to go with pictures. Sent without them it is paid for
             # and wrong, so a shot whose pictures cannot all be sent is not sent at all.
             if video:
-                skipped.append((shot_id, "a clip starts from its frame; '# refs:' is for pictures"))
-                continue
-            if ref_key(schema) is None:
+                # The start frame, named the way visual-prompt-forge asks for it. It is
+                # settled below, once a bridge's two ends are known.
+                refs, why = resolve_refs(out_dir, entry["refs"])
+                if why:
+                    skipped.append((shot_id, why))
+                    continue
+            elif ref_key(schema) is None:
                 skipped.append((shot_id, f"its prompt lists pictures under '# refs:', and {endpoint} "
                                          "takes no reference pictures. Use a model that does, such as flux-3-edit"))
                 continue
-            refs, why = resolve_refs(out_dir, entry["refs"])
-            most = schema["properties"][ref_key(schema)].get("maxItems")
-            if not why and isinstance(most, int) and len(refs) > most:
-                why = f"its prompt lists {len(refs)} pictures and {endpoint} takes at most {most}"
-            if why:
-                skipped.append((shot_id, why))
-                continue
+            else:
+                refs, why = resolve_refs(out_dir, entry["refs"])
+                most = schema["properties"][ref_key(schema)].get("maxItems")
+                if not why and isinstance(most, int) and len(refs) > most:
+                    why = f"its prompt lists {len(refs)} pictures and {endpoint} takes at most {most}"
+                if why:
+                    skipped.append((shot_id, why))
+                    continue
         if video and source.get("type") == "generate" and source.get("start") and source.get("end"):
             # A bridge: it starts where one shot ends and ends where the next begins.
             frame = bridge_frame(out_dir, str(source["start"]), last=True) or frame
@@ -676,6 +726,15 @@ def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | N
             if end_frame is not None and not any(k in schema["properties"] for k in END_IMAGE_KEYS):
                 skipped.append((shot_id, f"{endpoint} takes no end frame, so it cannot bridge two shots. Use one that does."))
                 continue
+        if video and refs:
+            frame, why = start_frame(
+                out_dir, refs, frame, end_frame,
+                [newest_frame(out_dir, str(source[k])) for k in ("start", "end")
+                 if source.get(k) and SHOT_ID_RE.match(str(source[k]))])
+            if why:
+                skipped.append((shot_id, why))
+                continue
+            refs = []  # sent as the start frame, not as references
         if video and frame is None:
             skipped.append((shot_id, "no frame to start the clip from"))
             continue
@@ -686,6 +745,8 @@ def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | N
             "end_frame": end_frame, "seconds": seconds,
             "dest": out_dir / kind / f"round-{round_no}" / shot_id,
             "refs": refs,
+            # The user's own clip is never cleared away, whatever is made beside it.
+            "replaces": (have, sha256_file(have)) if have and source.get("type") != "own" else None,
             "input": build_input(schema, entry["body"], aspect, entry["params"], frame, seconds, end_frame, sound, refs),
         })
     return {"endpoint": endpoint, "generator": generator, "video": video, "kind": kind,
@@ -817,6 +878,15 @@ def execute(out_dir: Path, the_plan: dict, key: str, workers: int, resend: bool 
                 result = run_request(the_plan["endpoint"], key, job["input"], submitted)
             url, kind = result_url(result)
             path = download(url, job["dest"], kind)
+            # Made again in another format: the picture it replaces would be a second one for the
+            # shot. Only the file the plan set out to replace goes, and only if it is still that file
+            # and nobody reviewed it while this one was being made.
+            old, was = job.get("replaces") or (None, None)
+            same_kind = old and (old.suffix.lstrip(".").lower() in CLIP_EXTS) == (path.suffix.lstrip(".").lower() in CLIP_EXTS)
+            reviews = {"frames": "critiques", "sketches": "critiques/sketches"}.get(the_plan["kind"])
+            seen = reviews and (out_dir / reviews / f"round-{job['round']}" / f"{job['shot']}.critique.json").exists()
+            if same_kind and not seen and own_file(out_dir, old) and not old.samefile(path) and sha256_file(old) == was:
+                old.unlink()
             log({**base, "at": iso_instant(), "event": "saved", "request_id": request["id"],
                  "path": str(path.relative_to(out_dir)), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
             with lock:
@@ -989,6 +1059,15 @@ def selftest() -> int:
             reviewed = plan(run, "test/image", "flux", None, replace=True)
             checks.append(("a reviewed frame is never regenerated", not reviewed["jobs"] and len(reviewed["skipped"]) == 2))
 
+            stray = Path(tmp) / "stray"
+            shutil.copytree(run, stray)
+            (stray / "prompts/round-3").mkdir()
+            shutil.copy(stray / "prompts/round-1/flux.txt", stray / "prompts/round-3/flux.txt")
+            held_back = plan(stray, "test/image", "flux", None, replace=False)
+            checks.append(("a stray later prompt does not pay for an accepted frame again",
+                           not held_back["jobs"] and all("accepted" in why for _, why in held_back["skipped"])))
+            checks.append(("and --replace still makes it", len(plan(stray, "test/image", "flux", None, replace=True)["jobs"]) == 2))
+
             shutil.rmtree(run / "critiques")
             kept = plan(run, "test/image", "flux", None, replace=False)
             checks.append(("a shot that has a frame is skipped", not kept["jobs"]))
@@ -1124,6 +1203,31 @@ def selftest() -> int:
             checks.append(("saves each frame where the board looks", status == 0
                            and (run / "frames/round-1/shot_01.png").exists()
                            and (run / "frames/round-2/shot_02.png").exists() and len(saved) == 2))
+            remade = Path(tmp) / "remade"
+            shutil.copytree(run, remade)
+            (remade / "frames/round-1/shot_01.png").rename(remade / "frames/round-1/shot_01.webp")
+            again = plan(remade, "test/image", "flux", {"shot_01"}, replace=True)
+            execute(remade, again, "test-key", workers=1)
+            checks.append(("a frame made again in another format leaves one picture, not two",
+                           [p.name for p in (remade / "frames/round-1").glob("shot_01.*")] == ["shot_01.png"]))
+            dropped = Path(tmp) / "dropped"
+            shutil.copytree(run, dropped)
+            (dropped / "frames/round-1/shot_01.png").unlink()
+            open_plan = plan(dropped, "test/image", "flux", {"shot_01"}, replace=False)
+            (dropped / "frames/round-1/shot_01.webp").write_bytes(b"dropped in while it ran")
+            execute(dropped, open_plan, "test-key", workers=1)
+            checks.append(("a picture dropped in while a request ran is not cleared away",
+                           (dropped / "frames/round-1/shot_01.webp").exists()))
+            midway = Path(tmp) / "midway"
+            shutil.copytree(run, midway)
+            (midway / "frames/round-1/shot_01.png").rename(midway / "frames/round-1/shot_01.webp")
+            shutil.rmtree(midway / "critiques", ignore_errors=True)
+            redo = plan(midway, "test/image", "flux", {"shot_01"}, replace=True)
+            (midway / "critiques/round-1").mkdir(parents=True)
+            (midway / "critiques/round-1/shot_01.critique.json").write_text("{}")
+            execute(midway, redo, "test-key", workers=1)
+            checks.append(("nor is a picture that was reviewed while its remake ran",
+                           bool(redo["jobs"]) and (midway / "frames/round-1/shot_01.webp").exists()))
             checks.append(("logs the request id on submit and the hash on save",
                            sum(1 for e in log if e["event"] == "submitted" and e.get("request_id")) == 2
                            and sum(1 for e in log if e["event"] == "saved" and len(e.get("sha256", "")) == 64) == 2))
@@ -1131,6 +1235,36 @@ def selftest() -> int:
 
             clips = plan(run, "test/video", "flux", {"shot_02"}, replace=False)
             sent = clips["jobs"][0]["input"]
+
+            # The prompt names its start frame under `# refs:`, as visual-prompt-forge asks.
+            named = Path(tmp) / "named-start"
+            shutil.copytree(run, named)
+            motion = named / "prompts" / "round-2" / "revised-flux.txt"
+            body = motion.read_text()
+
+            def clip_with(refs: str) -> dict:
+                motion.write_text(re.sub(r"(?m)^(#.*\bshot_02\b.*)$", r"\1\n# refs: " + refs, body, count=1))
+                return plan(named, "test/video", "flux", {"shot_02"}, replace=False)
+
+            newest = str(newest_frame(named, "shot_02").relative_to(named))
+            named_plan = clip_with(newest)
+            checks.append(("a clip whose prompt names its own frame under '# refs:' is made, from that frame",
+                           len(named_plan["jobs"]) == 1 and named_plan["jobs"][0]["input"] == sent
+                           and named_plan["jobs"][0]["refs"] == []))
+            (named / "frames" / "round-9").mkdir()
+            shutil.copy(named / newest, named / "frames" / "round-9" / Path(newest).name)
+            checks.append(("a clip whose prompt names an older frame of its shot is held back",
+                           "newest frame" in dict(clip_with(newest)["skipped"]).get("shot_02", "")))
+            shutil.rmtree(named / "frames" / "round-9")
+            (named / "locks").mkdir(exist_ok=True)
+            shutil.copy(named / newest, named / "locks" / "lock_founder.png")
+            checks.append(("a clip whose prompt lists a lock picture as well is held back, not sent without it",
+                           "one picture" in dict(clip_with(newest + ", locks/lock_founder.png")["skipped"]).get("shot_02", "")))
+            shutil.copy(named / newest, named / "frames" / "round-1" / "moodboard.png")
+            checks.append(("a clip whose prompt names another shot's frame, or a stray picture, is held back",
+                           all(not clip_with(ref)["jobs"] for ref in ("frames/round-1/shot_01.png", "frames/round-1/moodboard.png"))))
+            checks.append(("a clip whose named frame is not on disk is held back",
+                           "not a file" in dict(clip_with("frames/round-1/shot_77.png")["skipped"]).get("shot_02", "")))
             checks.append(("a video model starts from the shot's frame", str(sent.get("start_image_url", "")).startswith("data:image/png;base64,")))
             checks.append(("and gets the shortest length that covers the shot", sent.get("duration") == "5"))
             checks.append(("a clip is silent when the plan does not ask for sound", sent.get("generate_audio") is False))
@@ -1155,6 +1289,13 @@ def selftest() -> int:
             (run / "frames/round-1/shot_01.png").write_bytes(png)
             bridge = plan(run, "test/video", "flux", {"shot_02"}, replace=True)["jobs"][0]["input"]
             checks.append(("a bridge starts on the last frame of one shot", bridge.get("start_image_url", "").startswith("data:image/jpeg;base64,")))
+            line = run / "prompts/round-2/revised-flux.txt"
+            plain = line.read_text()
+            line.write_text(re.sub(r"(?m)^(#.*\bshot_02\b.*)$", r"\1\n# refs: frames/round-1/shot_01.png", plain, count=1))
+            listed = plan(run, "test/video", "flux", {"shot_02"}, replace=True)["jobs"]
+            line.write_text(plain)
+            checks.append(("a bridge may name the stills of its two shots, and still starts on the kept last frame",
+                           bool(listed) and listed[0]["input"] == bridge))
             checks.append(("and ends on the first frame of the next", bridge.get("tail_image_url", "").startswith("data:image/png;base64,")))
 
             doc["project"]["audio"] = {"music": None, "sfx": None, "clips_have_sound": True}
