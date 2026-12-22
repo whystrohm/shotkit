@@ -18,7 +18,8 @@ at all.
 - **`sk deliver output/`.** Makes the deck and the editor's files from the approved pictures
   and clips and nothing else, in `output/export/deliveries/<id>/`. Add `cut` or `stills`
   for those. It refuses, and says why, when nobody approved, when something changed since,
-  or when a file came out incomplete. A finished delivery is never written over.
+  or when a file came out incomplete. A finished delivery is never written over. Its deck
+  leaves out the team's own notes: the critic's words, flags, and why a picture was picked.
 - **`sk deliver --verify <folder>`.** Checks a delivery on any computer, without the
   project. It names a file that changed, went missing or was added.
 
@@ -28,11 +29,15 @@ at all.
 
 - A WebP frame shows in the deck, as a JPEG copy, when `ffmpeg` is installed. Before, its
   slide said the frame was still to make. Without `ffmpeg` the export now names it.
+- The shot list calls a finished picture "Generated". Before, it always said "To generate".
+- Two approvals recorded in the same second keep their order, so the later one counts.
 
 ### Changed
 
 - `sk validate` and `sk export` no longer warn about clips nobody checked once a delivery
   approval covers them.
+- `sk validate` names a clip file that no shot uses, such as `shot_02 final.mov`, or a second
+  clip beside the one in use.
 
 ## [3.10.2] - 2026-12-22
 

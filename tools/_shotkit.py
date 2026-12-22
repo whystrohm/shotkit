@@ -139,7 +139,7 @@ def load_json(path: Path) -> tuple[dict | list | None, str | None]:
         return (None, f"file does not exist: {path}")
     try:
         return (json.loads(path.read_text(encoding="utf-8")), None)
-    except json.JSONDecodeError as e:
+    except ValueError as e:  # not JSON, or not text at all
         return (None, f"invalid JSON: {e}")
     except OSError as e:
         return (None, f"cannot read: {e}")
@@ -391,6 +391,30 @@ def find_clip(output_dir: Path, shot_id: str) -> Path | None:
             if own_file(output_dir, path):
                 return path
     return None
+
+
+def other_clips(output_dir: Path, shot_ids: list[str]) -> tuple[list[str], list[str]]:
+    """
+    Clip files the tools do not use: (rivals, strays).
+
+    A rival is named for a shot and sits beside or after the clip in use, so someone looking
+    in the folder could take it for the one that ships: shot_01.mov next to shot_01.mp4, or a
+    newer shot_01.MP4 on a disk that tells capitals apart. A stray is named for no shot in
+    the plan, such as "shot_02 final.mov". An older round of a shot is neither.
+    """
+    in_use = {shot: find_clip(output_dir, shot) for shot in shot_ids}
+    rounds = {shot: int(path.parent.name[len("round-"):]) for shot, path in in_use.items() if path}
+    rivals, strays = [], []
+    for round_no, directory in round_dirs(output_dir, "clips"):
+        for path in sorted(directory.iterdir()):
+            if path.suffix.lstrip(".").lower() not in CLIP_EXTS or path.name.startswith(".") or not path.is_file():
+                continue
+            shot = next((s for s in (path.stem, path.stem.lower()) if s in in_use), None)
+            if shot is None:
+                strays.append(str(path.relative_to(output_dir)))
+            elif not (in_use[shot] and path.samefile(in_use[shot])) and round_no >= rounds.get(shot, 0):
+                rivals.append(str(path.relative_to(output_dir)))
+    return rivals, strays
 
 
 def twin_pictures(output_dir: Path) -> list[tuple[int, str, list[str]]]:

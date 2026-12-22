@@ -38,7 +38,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shotkit import (  # noqa: E402
     ISO_INSTANT_RE, RUN_ID_RE, Stop, critique_paths, find_clip, find_frame, folder_ref, iso_instant, links_work, load_json,
-    own_file, own_folder, sha256_file, twin_pictures,
+    other_clips, own_file, own_folder, sha256_file, twin_pictures,
 )
 
 WHAT = ("plan", "frames", "delivery")
@@ -101,6 +101,12 @@ def _pins(out_dir: Path) -> dict[str, str | None]:
             for key, path in files.items()}
 
 
+def _media_pin(out_dir: Path) -> str | None:
+    """The hash of the list of the user's own media. A deck names a clip from it."""
+    path = out_dir / "media" / "media.json"
+    return sha256_file(path) if own_file(out_dir, path) else None
+
+
 def clips_in_use(out_dir: Path) -> dict[str, dict]:
     """The clip each shot uses, by path and hash. A shot with none is not in it."""
     found = {s: find_clip(out_dir, s) for s in _shot_ids(out_dir)}
@@ -153,6 +159,8 @@ def read_approvals(out_dir: Path) -> tuple[list[dict], list[str]]:
             continue
         doc["_ref"] = rel
         docs.append(doc)
+    # By time, then by the number a second approval in the same second gets: x.json, x-2.json, x-10.json.
+    docs.sort(key=lambda d: (d["at"], int((re.search(r"-(\d+)\.json$", d["_ref"]) or [0, 1])[1])))
     return docs, errors
 
 
@@ -183,6 +191,9 @@ def status(out_dir: Path) -> tuple[list[dict], list[str]]:
             for shot_id in sorted(set(now_clips) | set(doc["clips"])):
                 if now_clips.get(shot_id) != doc["clips"].get(shot_id):
                     why.append(f"{shot_id}'s clip has changed since")
+            why += [f"{path} was added since" for path in other_clips(out_dir, _shot_ids(out_dir))[0]]
+            if doc.get("media_sha256") != _media_pin(out_dir):
+                why.append("the list of your own media has changed since")
             with_frame = {s for s in _shot_ids(out_dir) if find_frame(out_dir, s)}
             why += [f"{s} has a picture it did not have" for s in sorted(with_frame - set(doc["frames"]))]
             why += [f"{s} has no picture any more" for s in sorted(set(doc["frames"]) - with_frame)]
@@ -241,7 +252,12 @@ def approve(out_dir: Path, by: str, what: str, note: str | None, at: str | None 
             if needed or not shot_ids:
                 raise Stop("a delivery needs a picture or a clip for every shot. Still to make: "
                            + (", ".join(needed) or "every shot"))
+            rivals = other_clips(out_dir, shot_ids)[0]
+            if rivals:
+                raise Stop("a delivery needs one clip for a shot, so it is clear which was watched. "
+                           f"Not used, and beside or newer than the one that is: {', '.join(rivals)}. Move it out of clips/")
             doc["clips"] = clips_in_use(out_dir)
+            doc["media_sha256"] = _media_pin(out_dir)
             # A shot that is only a clip has no frame for a check to accept. The person's yes covers it.
             shot_ids = [s for s in shot_ids if find_frame(out_dir, s)]
         open_shots = [s for s in shot_ids if (latest.get(s) or {}).get("verdict") != "ACCEPT"]
@@ -322,6 +338,31 @@ def selftest() -> int:
         except Stop:
             named = True
         checks.append(("an approval with no name is refused", named))
+
+        same = [approve(run, f"Person {n}", "plan", None, at="2026-01-31T09:20:00Z") for n in range(12)]
+        order = [d["by"] for d in read_approvals(run)[0] if d["at"] == "2026-01-31T09:20:00Z"]
+        checks.append(("approvals in the same second keep the order they were given in", order == [f"Person {n}" for n in range(12)]))
+        for path in same:
+            path.unlink()
+
+        clips = Path(tmp) / "clips"
+        shutil.copytree(worked, clips)
+        (clips / "clips/round-1").mkdir(parents=True)
+        (clips / "clips/round-2").mkdir()
+        for name in ("round-1/shot_01.mp4", "round-2/shot_01.mp4", "round-2/shot_02 final.mov"):
+            (clips / "clips" / name).write_bytes(name.encode())
+        checks.append(("an older clip is no rival, and a clip named for no shot is found",
+                       other_clips(clips, _shot_ids(clips)) == ([], ["clips/round-2/shot_02 final.mov"])))
+        approve(clips, "Dana Reyes", "delivery", None)
+        checks.append(("an approval of the delivery holds", status(clips)[0][-1]["holds"]))
+        (clips / "clips/round-2/shot_01.mov").write_bytes(b"another take")
+        checks.append(("a second clip beside it ends the approval", "shot_01.mov" in status(clips)[0][-1]["why"]))
+        try:
+            approve(clips, "Dana Reyes", "delivery", None)
+            rival = ""
+        except Stop as stop:
+            rival = str(stop)
+        checks.append(("and a new approval waits until one of them goes", "shot_01.mov" in rival))
 
         latest_round = max(int(p.parent.name.split("-")[1]) for p in run.glob("critiques/round-*/shot_01.critique.json"))
         target = run / "critiques" / f"round-{latest_round}" / "shot_01.critique.json"
@@ -466,6 +507,10 @@ def main() -> int:
         clips = json.loads(path.read_text(encoding="utf-8"))["clips"]
         if clips:
             print(f"  This says {args.by} has watched: {', '.join(c['path'] for c in clips.values())}")
+        strays = other_clips(args.output_dir, _shot_ids(args.output_dir))[1]
+        if strays:
+            print(f"  Named for no shot in the plan, so not delivered: {', '.join(strays[:5])}"
+                  + (f" and {len(strays) - 5} more" if len(strays) > 5 else ""))
         left = _empty_shots(args.output_dir)[1]
         if left:
             print(f"  Optional shots with nothing in them, so not delivered: {', '.join(left)}")

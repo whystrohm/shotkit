@@ -56,13 +56,13 @@ except ImportError:
     sys.exit(1)
 
 from _shotkit import (
-    CLIP_EXTS,
     IMAGE_EXTS,
     REPO_ROOT,
     critique_paths,
     find_frame,
     load_json,
     lock_picture,
+    other_clips,
     round_dirs,
     run_id_timestamp,
     sha256_file,
@@ -381,18 +381,20 @@ def check_coverage(report: Report, run_doc: dict | None) -> None:
             f"picture per shot; keep the one that was checked"
         )
 
-    clips = sorted({
-        path.stem for _, directory in round_dirs(report.output_dir, "clips")
-        for path in directory.iterdir()
-        if path.suffix.lstrip(".").lower() in CLIP_EXTS and not path.name.startswith(".")
-    })
-    from approve import status as approval_status  # here, because approve.py reads this module
+    from approve import clips_in_use, status as approval_status  # here, because approve.py reads this module
 
     signed = any(a["holds"] and a["what"] == "delivery" for a in approval_status(report.output_dir)[0])
+    clips = sorted(clips_in_use(report.output_dir))
     if clips and not signed:
         report.warnings.append(
             f"coverage: the clips of {', '.join(clips)} are not covered by any check or approval. "
             f"Watch them, then: sk approve <folder> --by \"Name\" --what delivery"
+        )
+    unused = [path for group in other_clips(report.output_dir, list(shot_ids)) for path in group]
+    if unused:
+        report.warnings.append(
+            f"coverage: no shot uses {', '.join(unused[:5])}" + (f" and {len(unused) - 5} more" if len(unused) > 5 else "")
+            + ". A shot uses the newest clip named for it: clips/round-N/<shot id>.mp4"
         )
 
     for shot_id in shot_ids:
@@ -743,6 +745,9 @@ def selftest() -> int:
         (scratch / "clips" / "round-1").mkdir(parents=True)
         (scratch / "clips" / "round-1" / "shot_01.mp4").write_bytes(b"clip")
         clip = validate_tree(scratch)
+        (scratch / "clips/round-1/shot_02 final.mov").write_bytes(b"clip")
+        stray = validate_tree(scratch)
+        (scratch / "clips/round-1/shot_02 final.mov").unlink()
         shutil.copy(scratch / "frames/round-1/shot_01.png", scratch / "frames/round-2/shot_02.jpg")
         twin = validate_tree(scratch)
         (scratch / "frames/round-2/shot_02.jpg").unlink()
@@ -772,6 +777,8 @@ def selftest() -> int:
         for label, good in (
             ("a clip is named as not checked, and is not an error",
              not clip.errors and any("clips of shot_01" in w for w in clip.warnings)),
+            ("a clip named for no shot is named, and is not an error",
+             not stray.errors and any("no shot uses clips/round-1/shot_02 final.mov" in w for w in stray.warnings)),
             ("two pictures for one shot in one round is an error",
              any("shot_02.jpg and frames/round-2/shot_02.png" in e for e in twin.errors)),
             ("two folders for one round is an error", any("frames/round-02/shot_02.png" in e for e in split.errors)),

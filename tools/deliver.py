@@ -15,6 +15,9 @@ then puts the finished folder in place: output/export/deliveries/<id>/. A finish
 delivery is never written to again. The same approval and the same files asked for give
 the same id, and a second run checks the first one and points to it.
 
+The deck leaves out the team's own notes: what the critic said, flags, why a picture was
+picked and what it was picked over. The plan's words, such as why a shot is there, stay.
+
 A deck holds a smaller copy of a large frame, so it can be emailed. The record gives both
 hashes for each shot: the approved frame, and the copy of it inside the deck.
 
@@ -38,10 +41,13 @@ import json
 import os
 import re
 import shutil
+import signal
 import sys
 import tempfile
+import time
 import zipfile
 from pathlib import Path, PurePosixPath
+from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import export as exporter  # noqa: E402
@@ -79,11 +85,12 @@ def standing_approval(out_dir: Path) -> dict:
     if not docs:
         raise Refused(3, "nobody has approved this delivery. Look at every picture and watch every clip, then: "
                          f"sk approve {out_dir} --by \"Name\" --what delivery")
-    newest = max(docs, key=lambda d: (d["at"], d["_ref"]))
+    newest = docs[-1]
     if not newest["holds"]:
         raise Refused(3, f"the approval by {newest['by']} no longer holds: {newest['why']}. "
                          "Look again, then approve the delivery again")
-    broken = validate_tree(out_dir).errors
+    # As approve.py asks it: a picture from an old round may be gone. The ones in use may not.
+    broken = validate_tree(out_dir, frames_optional=True, with_approvals=False).errors
     if broken:
         raise Refused(3, f"the run does not pass its checks: {broken[0].splitlines()[0]}. Run: sk validate {out_dir}")
     return newest
@@ -104,38 +111,53 @@ def chosen(out_dir: Path, approval: dict) -> dict[str, dict]:
     return dict(sorted(picked.items()))
 
 
-def copy_checked(out_dir: Path, rel: str, dest_root: Path, digest: str | None = None) -> None:
+def copy_checked(out_dir: Path, rel: str, dest_root: Path, digest: str | None = None) -> str:
+    """Copy one file of the run, and return the hash of the copy."""
     source, dest = out_dir / rel, dest_root / rel
     if not own_file(out_dir, source):
         raise Refused(6, f"{rel} went away while this was working. Run it again")
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, dest)
-    if digest and sha256_file(dest) != digest:
+    copied = sha256_file(dest)
+    if digest and copied != digest:
         raise Refused(6, f"{rel} changed while this was working. Look at it again before you ship")
+    return copied
 
 
-def make_stage(out_dir: Path, stage: Path, approval: dict, files: dict[str, dict]) -> None:
-    """A run folder that holds the approved files and no other picture or clip."""
+def make_stage(out_dir: Path, stage: Path, approval: dict, files: dict[str, dict]) -> dict[str, str]:
+    """A run folder that holds the approved files and no other picture or clip. Returns what
+    was copied, by hash."""
+    taken: dict[str, str] = {}
+
+    def take(rel: str, digest: str | None = None) -> None:
+        taken[rel] = copy_checked(out_dir, rel, stage, digest)
+
     shots, _ = load_json(out_dir / "shots.json")
     shots = shots if isinstance(shots, dict) else {}
-    copy_checked(out_dir, "shots.json", stage, approval["shots_sha256"])
+    take("shots.json", approval["shots_sha256"])
     lock = folder_ref(out_dir, shots.get("brand_lock_ref"), "brand-lock.snapshot.md")
     for rel, digest in (("text-overlays.json", approval.get("text_overlays_sha256")),
-                        (lock[0], approval.get("brand_lock_sha256"))):
+                        (lock[0], approval.get("brand_lock_sha256")),
+                        ("media/media.json", approval.get("media_sha256"))):
         if digest:
-            copy_checked(out_dir, rel, stage, digest)
+            take(rel, digest)
     # The plan's own record, the checks behind the approval, and the approval itself.
     for rel in ("run.json", approval["_ref"], *(f["critique_ref"] for f in approval["frames"].values())):
-        copy_checked(out_dir, rel, stage)
-    if own_file(out_dir, out_dir / "media" / "media.json"):
-        copy_checked(out_dir, "media/media.json", stage)
+        take(rel)
+    # A check can name its picture by another path with the same bytes, such as media/desk.png.
+    latest = _latest_critiques(out_dir)
+    for shot, kinds in files.items():
+        ref = latest[shot]["image_ref"] if "frame" in kinds else None
+        if ref and Path(ref) != Path(kinds["frame"]["path"]):
+            take(ref, kinds["frame"]["sha256"])
     for item in shots.get("locks") or []:
         picture = lock_picture(out_dir, item) if isinstance(item, dict) else None
         if picture:
-            copy_checked(out_dir, picture.relative_to(out_dir).as_posix(), stage)
+            take(picture.relative_to(out_dir).as_posix())
     for kinds in files.values():
         for entry in kinds.values():
-            copy_checked(out_dir, entry["path"], stage, entry["sha256"])
+            take(entry["path"], entry["sha256"])
+    return taken
 
 
 # --------------------------------------------------------------------------
@@ -156,8 +178,9 @@ def made_in_full(report: dict, files: dict[str, dict], left_out: list[str]) -> N
         if gone and kind != "edit":  # the edit list names a clip-only shot by its clip
             raise Refused(5, f"the {kind} came out without {', '.join(gone)}, so nothing was delivered")
     if (report.get("deck") or {}).get("undrawn"):
-        raise Refused(5, f"{', '.join(report['deck']['undrawn'])} is a WebP, and putting one in a deck needs ffmpeg. "
-                         "Install it (on a Mac: brew install ffmpeg) and run this again")
+        fix = ("ffmpeg could not read it. Save that picture as a PNG and check it again" if exporter.find_ffmpeg() else
+               "putting one in a deck needs ffmpeg. Install it (on a Mac: brew install ffmpeg) and run this again")
+        raise Refused(5, f"{', '.join(report['deck']['undrawn'])} is a WebP, and {fix}")
     if "cut" in report and not report["cut"]["text"]:
         raise Refused(5, "the cut came out without its on-screen text, which needs Chrome, Edge, Brave or Chromium. "
                          "Nothing was delivered")
@@ -179,6 +202,11 @@ def listing(folder: Path) -> list[dict]:
             for p in sorted(folder.rglob("*")) if p.is_file()]
 
 
+def written_by_the_computer(path: Path) -> bool:
+    """Files Finder, Windows and some disks add to a folder nobody changed."""
+    return path.name in (".DS_Store", "Thumbs.db", "desktop.ini") or path.name.startswith("._")
+
+
 def verify(folder: Path) -> dict:
     """Check a delivery against its own record. Needs nothing but the folder."""
     def bad(why: str) -> Refused:
@@ -194,6 +222,9 @@ def verify(folder: Path) -> dict:
     entries, files = doc.get("files"), doc.get("sources")
     if not isinstance(entries, list) or not isinstance(files, dict):
         raise bad(f"{MANIFEST} does not list its files")
+    approved = doc.get("approved")
+    if not isinstance(approved, dict) or not all(isinstance(approved.get(k), str) for k in ("by", "at", "sha256")):
+        raise bad(f"{MANIFEST} does not say who approved it")
     named: dict[str, str] = {}
     for entry in entries:
         rel, digest = (entry.get("path"), entry.get("sha256")) if isinstance(entry, dict) else (None, None)
@@ -212,7 +243,7 @@ def verify(folder: Path) -> dict:
         rel = path.relative_to(folder).as_posix()
         if path.is_symlink():
             raise bad(f"{rel} is a link, not a file")
-        if path.is_file() and path.name != ".DS_Store":  # Finder writes these when a folder is opened
+        if path.is_file() and (rel in named or not written_by_the_computer(path)):
             here.add(rel)
     expected = set(named) | {MANIFEST, SUMS}
     if expected - here:
@@ -249,11 +280,14 @@ def deliver(out_dir: Path, targets: list[str], check_only: bool = False, browser
     if only_clip and {"deck", "stills"} & set(targets):
         raise Refused(3, f"{', '.join(only_clip)} is a clip with no picture, so a deck or stills would leave it out. "
                          "Ask for edit or cut, or make a frame for it")
+    plan, _ = load_json(out_dir / "shots.json")
+    untimed = [s["id"] for s in plan["shots"] if s["id"] in files and not exporter.timed(s)]
     delivery_id = f"{signed[:12]}-{'-'.join(targets)}"
     doc = {
         "version": 1, "id": delivery_id, "run_id": approval["run_id"], "targets": targets, "scope": SCOPE,
         "approved": {"by": approval["by"], "at": approval["at"], "sha256": signed},
         "shots_sha256": approval["shots_sha256"], "sources": files, "left_out": _empty_shots(out_dir)[1],
+        "not_in_cut": untimed,
     }
     if check_only:
         return None, doc
@@ -272,14 +306,17 @@ def deliver(out_dir: Path, targets: list[str], check_only: bool = False, browser
             raise Refused(6, f"{final} holds another delivery. It was left as it is")
         return final, made
 
+    for old in home.glob(".making-*"):  # left by a run that was killed outright
+        if old.is_dir() and not old.is_symlink() and time.time() - old.stat().st_mtime > 86400:
+            shutil.rmtree(old, ignore_errors=True)
     package = Path(tempfile.mkdtemp(prefix=".making-", dir=home))
     try:
         with tempfile.TemporaryDirectory() as tmp:
             stage = Path(tmp).resolve() / "run"
             stage.mkdir()
-            make_stage(out_dir, stage, approval, files)
+            taken = make_stage(out_dir, stage, approval, files)
             try:
-                report = exporter.export(stage, targets, browser=browser)
+                report = exporter.export(stage, targets, browser=browser, final=True)
             except Stop as stop:
                 raise Refused(5, str(stop)) from None
             made_in_full(report, files, doc["left_out"])
@@ -305,6 +342,10 @@ def deliver(out_dir: Path, targets: list[str], check_only: bool = False, browser
             raise Refused(6, f"the run changed while this was working, so nothing was delivered. {stop}") from None
         if sha256_file(out_dir / now["_ref"]) != signed:
             raise Refused(6, "there is a newer approval than the one this started from. Run it again")
+        moved = [rel for rel, digest in taken.items()
+                 if not own_file(out_dir, out_dir / rel) or sha256_file(out_dir / rel) != digest]
+        if moved:
+            raise Refused(6, f"{', '.join(moved)} changed while this was working, so nothing was delivered. Run it again")
         package.chmod(0o755)
         try:
             os.rename(package, final)
@@ -383,6 +424,13 @@ def selftest() -> int:
         checks.append(("the approved clip and pictures travel with the edit list that names them",
                        (final / "clips/round-1/shot_01.mp4").read_bytes() == b"the approved clip" and "shot_01.mp4" in edl
                        and (final / "frames/round-2/shot_02.png").is_file() and not (final / "frames/round-1/shot_02.png").exists()))
+        notes = [str(i["note"]) for c in run.glob("critiques/*/*.json") for i in json.loads(c.read_text()).get("issues") or []]
+        with zipfile.ZipFile(final / "storyboard.pptx") as zf:
+            words = "".join(zf.read(n).decode() for n in zf.namelist() if n.endswith(".xml"))
+        checks.append(("the deck carries none of the critic's notes", bool(notes) and "Critic" not in words
+                       and not any(escape(" ".join(n.split()))[:40] in words for n in notes)))
+        checks.append(("the shot list calls a finished frame made, not still to make",
+                       "To generate" not in (final / "edit/shot-list.csv").read_text()))
         text = (final / MANIFEST).read_text()
         checks.append(("the record holds no note and no path of this computer", "private note" not in text and tmp not in text))
         stamp = tree(final)
@@ -391,7 +439,9 @@ def selftest() -> int:
         away = Path(tmp) / "somewhere else"
         shutil.copytree(final, away)
         (away / ".DS_Store").write_bytes(b"finder")
-        checks.append(("a copy verifies on its own, after Finder has opened it", verify(away)["id"] == doc["id"]))
+        (away / "edit" / "Thumbs.db").write_bytes(b"windows")
+        (away / "._storyboard.pptx").write_bytes(b"a usb stick")
+        checks.append(("a copy verifies on its own, after other computers have opened it", verify(away)["id"] == doc["id"]))
 
         def broken(change) -> bool:
             shutil.rmtree(away)
@@ -402,6 +452,15 @@ def selftest() -> int:
                 return False
             except Refused as stop:
                 return stop.code == 5
+
+        def resum(folder: Path, record: dict) -> None:
+            (folder / MANIFEST).write_text(json.dumps(record))
+            (folder / SUMS).write_text("".join(f"{sha256_file(folder / n)}  {n}\n" for n in [e["path"] for e in record["files"]] + [MANIFEST]))
+
+        def unsigned(folder: Path) -> None:
+            record = json.loads((folder / MANIFEST).read_text())
+            del record["approved"]
+            resum(folder, record)
 
         def swap_all(folder: Path) -> None:
             """A deck with another picture, and every hash in the record brought into line."""
@@ -414,13 +473,14 @@ def selftest() -> int:
             record = json.loads((folder / MANIFEST).read_text())
             for entry in record["files"]:
                 entry["sha256"] = sha256_file(folder / entry["path"])
-            (folder / MANIFEST).write_text(json.dumps(record))
-            (folder / SUMS).write_text("".join(f"{sha256_file(folder / n)}  {n}\n" for n in [e["path"] for e in record["files"]] + [MANIFEST]))
+            resum(folder, record)
 
         for label, change in (
             ("a changed file", lambda d: (d / "edit" / "cut.edl").write_text("x")),
             ("a missing file", lambda d: (d / "storyboard.pptx").unlink()),
             ("an added file", lambda d: (d / "extra.png").write_bytes(b"x")),
+            ("a record that is not text", lambda d: (d / MANIFEST).write_bytes(b"\xff\xfe" + text.encode())),
+            ("a record that names nobody", unsigned),
             ("a changed record", lambda d: (d / MANIFEST).write_text(text.replace("Dana", "Dale"))),
             ("a deck with another picture in it", swap_all),
         ):
@@ -449,6 +509,8 @@ def selftest() -> int:
             ("a newer clip nobody approved", newer_clip, "shot_01's clip"),
             ("a clip with other bytes", lambda r: (r / "clips/round-1/shot_01.mp4").write_bytes(b"x"), "shot_01's clip"),
             ("a clip added for another shot", lambda r: (r / "clips/round-1/shot_02.mp4").write_bytes(b"x"), "shot_02's clip"),
+            ("a second clip beside the approved one", lambda r: (r / "clips/round-1/shot_01.mov").write_bytes(b"x"), "shot_01.mov"),
+            ("a list of media that came later", lambda r: ((r / "media").mkdir(), (r / "media/media.json").write_text("{}")), "own media"),
             ("a clip taken away", lambda r: (r / "clips/round-1/shot_01.mp4").unlink(), "shot_01's clip"),
             ("a reviewed picture with other bytes", lambda r: (r / "frames/round-2/shot_02.png").write_bytes(b"x"), "shot_02"),
             ("a changed on-screen text", lambda r: (r / "text-overlays.json").write_text((r / "text-overlays.json").read_text() + "\n"), "on-screen text"),
@@ -458,6 +520,19 @@ def selftest() -> int:
 
         run = fresh()
         checks.append(("a change while it works stops it, and nothing is delivered", _changes_midway(run, leftovers)))
+        run = fresh()
+        checks.append(("so does a change to a file the approval does not name",
+                       _changes_midway(run, leftovers, "run.json", lambda p: p.write_text(p.read_text() + "\n"))))
+        run = fresh()
+        (run / "frames/round-1/shot_02.png").unlink()
+        checks.append(("a picture from an old round may be gone", deliver(run, ["edit"], browser=None)[0].is_dir()))
+        run = fresh()
+        old, new = (run / "export/deliveries" / f".making-{n}" for n in ("old", "new"))
+        for folder in (old, new):
+            folder.mkdir(parents=True)
+        os.utime(old, (0, 0))
+        deliver(run, ["edit"], browser=None)
+        checks.append(("a folder left by a run that was killed is cleared, and one in use is not", not old.exists() and new.exists()))
         run = fresh()  # made before the disk fills up
         with mock.patch.object(shutil, "copyfile", side_effect=OSError(28, "No space left on device")):
             checks.append(("a full disk leaves no half delivery", refuses(run, 5, "No space left")))
@@ -489,10 +564,10 @@ def selftest() -> int:
     return 0 if ok else 1
 
 
-def _changes_midway(run: Path, leftovers) -> bool:
+def _changes_midway(run: Path, leftovers, rel: str = "clips/round-1/shot_01.mp4",
+                    change=lambda path: path.write_bytes(b"swapped")) -> bool:
     try:
-        deliver(run, list(DEFAULT), browser=None,
-                before_publish=lambda: (run / "clips/round-1/shot_01.mp4").write_bytes(b"swapped"))
+        deliver(run, list(DEFAULT), browser=None, before_publish=lambda: change(run / rel))
     except Refused as stop:
         return stop.code == 6 and not leftovers(run)
     return False
@@ -511,6 +586,11 @@ def main() -> int:
     if not args.folder:
         p.print_usage()
         return 2
+    # Closing the terminal or stopping the process clears the half-made folder, as Ctrl-C does.
+    for name in ("SIGTERM", "SIGHUP"):
+        number = getattr(signal, name, None)
+        if number is not None and signal.getsignal(number) == signal.SIG_DFL:
+            signal.signal(number, lambda n, _: sys.exit(128 + n))
     try:
         if args.verify:
             if args.what or args.check:
@@ -518,6 +598,9 @@ def main() -> int:
             doc = verify(args.folder)
             print(f"Verified: {len(doc['files'])} files, unchanged. Source files approved by "
                   f"{doc['approved']['by']}, {doc['approved']['at']}.")
+            extra = sorted(p.relative_to(args.folder).as_posix() for p in args.folder.rglob("*") if written_by_the_computer(p))
+            if extra:
+                print(f"  Also here, and not part of the delivery: {', '.join(extra)}. Computers add these on their own.")
             return 0
         unknown = [w for w in args.what if w not in TARGETS]
         if unknown:
@@ -534,6 +617,8 @@ def main() -> int:
         print(f"  {shot}  " + ", ".join(e["path"] for e in kinds.values()))
     if doc["left_out"]:
         print(f"  left out, optional and empty: {', '.join(doc['left_out'])}")
+    if doc["not_in_cut"] and {"cut", "edit"} & set(doc["targets"]):
+        print(f"  no time in the plan, so not in the cut or the edit list: {', '.join(doc['not_in_cut'])}")
     print("  These source files are the approved ones. Open the finished files yourself before you send them.")
     return 0
 

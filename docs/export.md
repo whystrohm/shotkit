@@ -97,8 +97,10 @@ sk deliver output/ deck edit cut stills                # or name what you want
 
 The approval needs a picture or a clip for every shot, and a check that accepted every
 picture. No check watches clips, so the approval says that person watched each one, and
-the command lists them. If a frame, a clip, the on-screen text or the brand lock changes
-after that, the approval ends and `sk deliver` refuses until someone approves again.
+the command lists them. If a frame, a clip, the plan, the on-screen text, the brand lock or
+the list of your own media changes after that, the approval ends and `sk deliver` refuses
+until someone approves again. A shot can have one clip in its newest round, so there is no
+doubt which one was watched.
 
 The result is one folder in `export/deliveries/`:
 
@@ -108,6 +110,14 @@ The result is one folder in `export/deliveries/`:
 | `frames/`, `clips/` | The approved files, when the editor's files are there, so the edit list finds them |
 | `delivery.json` | Who approved, when, and the hash of every source and every file. It leaves out the approval's note, your prompts and the paths on your computer |
 | `SHA256SUMS` | The same hashes, for `shasum -a 256 -c SHA256SUMS` |
+
+The deck is made to be sent. A deck from `sk export` carries the team's notes, on the slides
+and under them: what the critic said, what was flagged, why a picture was picked and what it
+was picked over. A deck from `sk deliver` leaves those out and keeps the plan's own words,
+such as why each shot is there. Read those before you send it.
+
+Pictures and clips go out as they are, byte for byte. Some generators write the prompt into
+the file itself, so check that first if your prompts are private.
 
 Send the whole folder. Whoever gets it can check it with
 `sk deliver --verify <folder>`. `sk deliver output/ --check` says whether a run is ready

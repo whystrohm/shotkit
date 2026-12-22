@@ -1546,7 +1546,8 @@ def make_edit(page: Page, dest: Path) -> dict:
     rows.writerow(["Shot", "Beat", "In", "Out", "Seconds", "Size", "Angle", "Move", "Focus", "What we see", "On screen", "Voice", "Sound", "Picture", "File"])
     for s in shots:
         source = s.get("source") or {}
-        picture = {"own": "Your footage", "design": "Drawn in code", "generate": "To generate", "missing": "To shoot"}.get(source.get("type"), "To generate")
+        made = "Generated" if s["clips"] or s["frames"] else "To generate"
+        picture = {"own": "Your footage", "design": "Drawn in code", "missing": "To shoot"}.get(source.get("type"), made)
         file = (s["clips"][-1]["path"] if s["clips"] else s["frames"][-1]["path"] if s["frames"] else "")
         rows.writerow(csv_cell(cell) for cell in [
             s["n"], s.get("beat") or "", timecode(s["start"]), timecode(s["end"]), f"{s['end'] - s['start']:g}",
@@ -1604,9 +1605,23 @@ def default_sizes(aspect: str | None) -> list[str]:
     return [own, "4x5"] if w / h < 0.8 else [own]
 
 
+def without_review(data: dict) -> None:
+    """Take the team's own notes off the shots: what the critic said, what was flagged, why a
+    picture was picked and what it was picked over. The plan's words stay."""
+    for shot in data["shots"]:
+        source = {k: v for k, v in (shot.get("source") or {}).items() if k not in ("why", "considered")}
+        made_by = next((c["generator"] for c in reversed(shot.get("critiques") or []) if c.get("generator")), None)
+        if made_by and source.get("type") in (None, "generate"):
+            source.setdefault("model", made_by)
+        shot.update(source=source, critiques=[], flags=[])
+
+
 def export(out_dir: Path, what: list[str], sizes: list[str] | None = None, music: Path | None = None,
-           browser: str | None = "find", web_fonts: bool = True) -> dict:
-    """Make the asked-for files. Returns what was made, and `skipped` for what could not be."""
+           browser: str | None = "find", web_fonts: bool = True, final: bool = False) -> dict:
+    """Make the asked-for files. Returns what was made, and `skipped` for what could not be.
+
+    `final` is for files that leave the team: they carry no review notes.
+    """
     out_dir = out_dir.resolve()
     if not (out_dir / "shots.json").is_file():
         raise Stop(f"no shots.json in {out_dir}")
@@ -1617,6 +1632,9 @@ def export(out_dir: Path, what: list[str], sizes: list[str] | None = None, music
     with tempfile.TemporaryDirectory() as tmp:
         scratch = Path(tmp)
         page = Page(out_dir, scratch, find_browser() if browser == "find" else browser, web_fonts)
+        report["unchecked"], clips = unchecked(page.out_dir, page.shots)  # before the notes are taken off
+        if final:
+            without_review(page.data)
         for kind in asked:
             try:
                 if kind == "stills":
@@ -1631,7 +1649,6 @@ def export(out_dir: Path, what: list[str], sizes: list[str] | None = None, music
                 if what:  # asked for by name: it is an error, not something to skip
                     raise
                 report["skipped"].append(f"{kind}: {stop}")
-        report["unchecked"], clips = unchecked(page.out_dir, page.shots)
         signed = any(a.get("holds") and a.get("what") == "delivery" for a in page.data.get("approvals") or [])
         report["unchecked_clips"] = clips if not signed and ("cut" in report or "edit" in report) else []
     return report
@@ -1778,6 +1795,12 @@ def selftest() -> int:
             own_kinds = [re.search(r'<p:cSld name="([^"]*)"', zf.read(f"ppt/slides/slide{i}.xml").decode()).group(1)
                          for i in range(1, len([n for n in parts if "/slides/" in n]) + 1)]
         everything = " ".join(said.values())
+        with zipfile.ZipFile(export(own, ["deck"], browser=None, final=True)["deck"]["file"]) as zf:
+            sent = " ".join(zf.read(n).decode() for n in zf.namelist() if n.endswith(".xml"))
+        private = ("on the light", "Also weighed", "Critic", "Hands on the desk, close. Not in")
+        checks.append(("a deck made to be sent leaves out the picks and the flags, and a draft keeps them",
+                       not any(p in sent for p in private) and all(p in everything for p in (private[0], private[1], private[3]))))
+        checks.append(("and keeps the plan's own words", "A close detail, if one is shot" in sent or "portrait-room chocolate back" in sent))
         checks.append(("no slide or note names a picture by an internal id like m22", not MEDIA_ID.search(everything)))
         checks.append(("a picture of yours is named by its file", "Your photo \u00b7 portrait-room chocolate back" in everything))
         checks.append(("a timed shot gets a slide, an optional shot with no length does not",
