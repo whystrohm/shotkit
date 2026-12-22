@@ -24,8 +24,8 @@ Use the Claude Code plugin or try Canvas on your Mac.</p>
   <a href="https://whystrohm.com/apply">Plan a shoot with WhyStrohm</a>
 </p>
 
-<p align="center"><strong>New in plugin 3.10.</strong> Plan a longer film in scenes and review pencil sketches before generating frames.<br>
-<a href="https://whystrohm.com/films/the-tools-change#made">See how we planned The Tools Change</a> · <a href="docs/long-form.md">Long-form guide</a></p>
+<p align="center"><strong>New in plugin 3.11.</strong> Approve the exact frames and clips, and Shotkit packs only those for your client or editor.<br>
+<a href="docs/export.md#send-only-what-was-approved">How a delivery works</a> · <a href="docs/long-form.md">Long-form guide</a></p>
 
 ## Quick start
 
@@ -74,6 +74,9 @@ approve. It still takes your taste.
 - **Hands off to your editor.** Export the cut as an edit decision list (CMX 3600) for
   Premiere or Resolve, the on-screen lines as timed captions, and a shot list for the crew.
   See [Export](docs/export.md).
+- **Delivers only what you approved.** Approve every frame and clip in use. The deck and the
+  editor's files are made from those and nothing else, and whoever gets the folder can check
+  that nothing in it changed. See [Send only what was approved](docs/export.md#send-only-what-was-approved).
 - **Built for agents.** Claude Code plans the shots and a separate critic checks each frame.
   Codex can read the Canvas board and make edits you can undo. Every spend waits for your yes.
 
@@ -113,7 +116,7 @@ Lumière archive was placed as the run's own media. Cut and sound by WhyStrohm.
 
 ## How it works
 
-![1. Add your brand from your website. 2. Plan the board: say what you want or bring footage. 3. Approve the price: nothing runs until you say yes. 4. Check every frame: a critic sends the misses back. 5. Cut every size: trim, move and render 16:9, 9:16, 4:5 and 1:1.](docs/images/how-it-works.png)
+<picture><source media="(max-width: 700px)" srcset="docs/images/how-it-works-phone.png"><img src="docs/images/how-it-works.png" alt="1. Add your brand from your website. 2. Plan the board: say what you want or bring footage. 3. Approve the price: nothing runs until you say yes. 4. Check every frame: a critic sends the misses back. 5. Cut every size: trim, move and render 16:9, 9:16, 4:5 and 1:1."></picture>
 
 ## See it in Canvas
 

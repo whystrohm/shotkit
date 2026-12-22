@@ -9,8 +9,8 @@
 
 <p align="center"><a href="https://whystrohm.com/shotkit"><strong>完整介绍</strong></a> · <a href="#试用-canvas">下载 Canvas</a> · <a href="https://whystrohm.com/apply">和 WhyStrohm 策划拍摄</a></p>
 
-<p align="center"><strong>插件 3.10 新功能</strong> · 按场规划长片，在生成画面前审阅铅笔草图。<br>
-<a href="https://whystrohm.com/films/the-tools-change#made">看看我们如何规划 The Tools Change</a> · <a href="docs/long-form.md">长片指南（英文）</a></p>
+<p align="center"><strong>插件 3.11 新功能</strong> · 确认要交付的每个画面和片段，Shotkit 只打包确认过的文件。<br>
+<a href="docs/export.md#send-only-what-was-approved">交付说明（英文）</a> · <a href="docs/long-form.md">长片指南（英文）</a></p>
 
 ## 两种用法
 
@@ -20,7 +20,7 @@
 | **你会得到** | 分镜页面、可打印成 PDF 的客户页面、PowerPoint、静帧和粗剪 | 插件的全部计划，加上聊天、先确认的报价、在看板上播放的片段，以及每种尺寸的剪辑 |
 | **开始** | `/plugin install shotkit --marketplace whystrohm/shotkit` · [步骤](#安装) | 从 [Releases](https://github.com/whystrohm/shotkit/releases) 下载，运行 `./start.sh --open` · [步骤](#试用-canvas) |
 
-![流程：添加品牌、规划看板、确认报价、检查每一帧、剪出每种尺寸。](docs/images/how-it-works.png)
+<picture><source media="(max-width: 700px)" srcset="docs/images/how-it-works-phone.png"><img src="docs/images/how-it-works.png" alt="流程：添加品牌、规划看板、确认报价、检查每一帧、剪出每种尺寸。"></picture>
 
 ![在 Canvas 中录制的八个步骤：打开 Canvas 并选择从哪里开始；从网站添加品牌；用一句话要一支视频；计划出现在看板上；先看报价并确认；审查检查每一帧；移动镜头并添加备注；剪出每种尺寸。](docs/images/canvas-tour.webp)
 
@@ -52,6 +52,7 @@ Shotkit 负责规划、检查和剪辑：
 - **能直接用的演示文稿**：封面、场景拆解、每个镜头一页（画面、屏幕文字、旁白和备注），以及一份脚本表。可以在 PowerPoint、Keynote 或 Google Slides 里编辑。
 - **全部放在一块看板上**：在浏览器里打开，每段内容都能一键复制给任何模型。
 - **交给剪辑师**：把剪辑导出为 Premiere 或 Resolve 可用的剪辑决策表（CMX 3600），画面文字导出为带时间的字幕，再加一份给拍摄团队的镜头表。见[导出](docs/export.md)。
+- **只交付确认过的内容**：确认要用的每个画面和片段，演示文稿和剪辑文件只用这些生成。收到文件夹的人可以核对内容有没有改动。见[导出](docs/export.md#send-only-what-was-approved)。
 - **为智能体而建**：Claude Code 规划镜头，独立的审查者检查每一帧。Codex 可以读取 Canvas 看板并做可撤销的修改。每一笔花费都等你确认。
 
 Shotkit 插件负责规划镜头、检查画面并生成粗剪。Canvas 支持在本机审阅、调整镜头与准备交接文件。
