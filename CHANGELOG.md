@@ -32,6 +32,9 @@ at all.
 - The shot list calls a finished picture "Generated". Before, it always said "To generate".
 - The deck no longer says "Exported by Shotkit" on its script sheet. The guide already said
   no such line is added.
+- A line held on screen across shots is one subtitle in `text.srt`, not one for each shot.
+- The rough cut follows the plan's times when the shots are listed in another order, as the
+  edit list already did.
 - A shot planned as still to shoot is no longer called "To shoot" once its picture is there.
 - Two approvals recorded in the same second keep their order, so the later one counts.
 

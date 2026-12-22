@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import sys
@@ -127,6 +128,10 @@ def delivery_errors(out_dir: Path) -> list[str]:
     from validate_provenance import validate_tree  # here, because that module reads this one
     from validate_shots import validate_set
 
+    plan, _ = load_json(out_dir / "shots.json")
+    ref = plan.get("brand_lock_ref") if isinstance(plan, dict) else None
+    if isinstance(ref, str) and os.path.normpath(ref).lower().startswith("export" + os.sep):
+        return [f"the brand lock is {ref}, and export/ is where finished files go. Keep it somewhere else"]
     return validate_set(out_dir / "shots.json")[0] or validate_tree(out_dir, frames_optional=True, with_approvals=False).errors
 
 
@@ -256,8 +261,8 @@ def approve(out_dir: Path, by: str, what: str, note: str | None, at: str | None 
                         else validate_tree(out_dir, frames_optional=True, with_approvals=False).errors)
         latest, shot_ids = _latest_critiques(out_dir), _shot_ids(out_dir)
         if chain_errors:
-            raise Stop(f"the run does not pass its checks, so its {what} cannot be approved. Run: sk validate "
-                       f"{out_dir}")
+            raise Stop(f"the run does not pass its checks, so its {what} cannot be approved. "
+                       f"First: {chain_errors[0].splitlines()[0]}. Run: sk validate {out_dir}")
         if what == "delivery":
             needed, _ = _empty_shots(out_dir)
             if needed or not shot_ids:
@@ -368,6 +373,8 @@ def selftest() -> int:
         plan_text = (clips / "shots.json").read_text()
         (clips / "shots.json").write_text(plan_text.replace('"framing"', '"framingg"', 1))
         checks.append(("a plan that fails its own checks cannot be delivered", any("framing" in e for e in delivery_errors(clips))))
+        (clips / "shots.json").write_text(plan_text.replace('"brand-lock.snapshot.md"', '"frames/../Export/brand.md"', 1))
+        checks.append(("a brand lock kept among the finished files cannot be delivered", "finished files" in delivery_errors(clips)[0]))
         (clips / "shots.json").write_text(plan_text)
         checks.append(("an approval of the delivery holds", status(clips)[0][-1]["holds"]))
         (clips / "clips/round-2/shot_01.mov").write_bytes(b"another take")

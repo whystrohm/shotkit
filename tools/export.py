@@ -1087,8 +1087,8 @@ def make_deck(page: Page, dest: Path, scratch: Path) -> dict:
             out.append(("Plan", words.scrub(shot["rationale"]), 2))
         return out
 
-    last_n = str(shots[-1]["n"])
-    count = max(len(shots), int(last_n) if last_n.isdigit() else 0)  # numbers stay as planned when a shot is left out
+    # Numbers stay as planned when a shot is left out.
+    count = max(len(shots), *(int(x["n"]) for x in shots if str(x["n"]).isdecimal()), 0)
     segs = [(x, x["end"] - x["start"]) for x in in_cut]
     for shot in shown:
         s = Slide(f"Shot {shot['n']}", c["bg"])
@@ -1562,7 +1562,7 @@ def make_edit(page: Page, dest: Path) -> dict:
     (folder / "shot-list.csv").write_text(out.getvalue(), encoding="utf-8")
 
     # 2. Every on-screen line at its planned time, as subtitles an editor can import.
-    cues = []
+    cues = set()  # a line held across shots is on each of them, and is one subtitle
     for s in shots:
         for o in s["overlays"]:
             if not o.get("content"):
@@ -1570,10 +1570,9 @@ def make_edit(page: Page, dest: Path) -> dict:
             a = o.get("enter_at") if isinstance(o.get("enter_at"), (int, float)) else s["start"]
             b = o.get("exit_at") if isinstance(o.get("exit_at"), (int, float)) else s["end"]
             if b > a:
-                cues.append((a, b, str(o["content"])))
-    cues.sort()
+                cues.add((a, b, str(o["content"])))
     (folder / "text.srt").write_text(
-        "".join(f"{i}\n{srt_time(a)} --> {srt_time(b)}\n{text}\n\n" for i, (a, b, text) in enumerate(cues, 1)), encoding="utf-8")
+        "".join(f"{i}\n{srt_time(a)} --> {srt_time(b)}\n{text}\n\n" for i, (a, b, text) in enumerate(sorted(cues), 1)), encoding="utf-8")
 
     # 3. The cut as an edit decision list (CMX 3600). The record side starts at hour one.
     lines = [f"TITLE: {title[:60]}", "FCM: NON-DROP FRAME", ""]
@@ -1614,26 +1613,33 @@ def ready_to_send(data: dict, approval: dict) -> None:
 
     The team's own notes come off: what the critic said, what was flagged, why a picture was
     picked and what it was picked over. The plan's words stay. An optional shot nobody filled
-    goes, and the shots after it move up, so the deck, the cut, the subtitles and the edit
-    list all run the same length.
+    goes, and everything later moves up by its length, so the deck, the cut, the subtitles
+    and the edit list all run the same length.
     """
+    empty = [s for s in data["shots"] if not s["frames"] and not s["clips"]]
+    cuts = [(s["start"], s["end"]) for s in empty if timed(s)]
+
+    def moved(at: float) -> float:
+        """The same moment once the empty shots are gone. A line held across shots starts and
+        ends in different ones, so this goes by the time and not by the shot."""
+        return round(at - sum(max(0.0, min(at, end) - start) for start, end in cuts), 3)
+
     data["approvals"] = [{"what": approval["what"], "by": approval["by"], "at": approval["at"], "holds": True}]
-    kept, gap = [], 0.0
+    data["shots"] = [s for s in data["shots"] if s not in empty]
     for shot in data["shots"]:
-        if not shot["frames"] and not shot["clips"]:
-            gap += shot["end"] - shot["start"] if timed(shot) else 0.0
-            continue
-        kept.append(shot)
-        for item, keys in [(shot, ("start", "end")), *((o, ("enter_at", "exit_at")) for o in shot["overlays"])]:
+        for item, keys in [(shot, ("start", "end")), *((o, ("enter_at", "exit_at")) for o in shot["overlays"])] if cuts else []:
             for key in keys:
-                if gap and isinstance(item.get(key), (int, float)):
-                    item[key] = round(item[key] - gap, 3)
+                if isinstance(item.get(key), (int, float)):
+                    item[key] = moved(item[key])
+        if cuts:  # a line that was only on screen during an empty shot
+            shot["overlays"] = [o for o in shot["overlays"] if not (
+                isinstance(o.get("enter_at"), (int, float)) and isinstance(o.get("exit_at"), (int, float))
+                and min(o["exit_at"], shot["end"]) <= max(o["enter_at"], shot["start"]))]
         source = {k: v for k, v in (shot.get("source") or {}).items() if k not in ("why", "considered")}
         made_by = next((c["generator"] for c in reversed(shot.get("critiques") or []) if c.get("generator")), None)
         if made_by and source.get("type") in (None, "generate", "missing"):
             source.setdefault("model", made_by)
         shot.update(source=source, critiques=[], flags=[])
-    data["shots"] = kept
 
 
 def export(out_dir: Path, what: list[str], sizes: list[str] | None = None, music: Path | None = None,
@@ -1655,6 +1661,8 @@ def export(out_dir: Path, what: list[str], sizes: list[str] | None = None, music
         report["unchecked"], clips = unchecked(page.out_dir, page.shots)  # before the notes are taken off
         if final:
             ready_to_send(page.data, final)
+        if all(isinstance(s.get("start"), (int, float)) for s in page.shots):
+            page.shots.sort(key=lambda s: s["start"])  # the cut follows the clock, as the edit list does
         for kind in asked:
             try:
                 if kind == "stills":
@@ -1728,7 +1736,16 @@ def _send_check() -> list[tuple[str, bool]]:
     data = {"approvals": [], "shots": [shot(1, 0, 3, True), shot(2, 3, 5, False), shot(3, 5, 8, True, "missing"), shot(4, 8, 8, False)]}
     ready_to_send(data, {"what": "delivery", "by": "Dana", "at": "2026-01-31T09:00:00Z", "note": "private"})
     last = data["shots"][-1]
+
+    held = {"approvals": [], "shots": [shot(3, 5, 8, True), shot(1, 0, 3, True), shot(2, 3, 5, False)]}  # and not in time order
+    for one in held["shots"]:
+        one["overlays"] = [{"id": "h", "content": "Hold", "enter_at": 1.0, "exit_at": 7.5},
+                           {"id": "g", "content": "Gone", "enter_at": 3.2, "exit_at": 4.8}]
+    ready_to_send(held, {"what": "delivery", "by": "Dana", "at": "2026-01-31T09:00:00Z"})
     return [
+        ("a line held across an empty shot keeps one start and one end, in any order of shots",
+         [(s["id"], s["start"], s["end"], [(o["id"], o["enter_at"], o["exit_at"]) for o in s["overlays"]]) for s in held["shots"]]
+         == [("shot_03", 3.0, 6.0, [("h", 1.0, 5.5)]), ("shot_01", 0.0, 3.0, [("h", 1.0, 5.5)])]),
         ("an empty optional shot is left out of files to send, and the rest close up",
          [(s["id"], s["start"], s["end"]) for s in data["shots"]] == [("shot_01", 0, 3), ("shot_03", 3.0, 6.0)]
          and (last["overlays"][0]["enter_at"], last["overlays"][0]["exit_at"]) == (3.5, 6.0)),
