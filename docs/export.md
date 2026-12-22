@@ -83,6 +83,40 @@ Pick other sizes with `--size`: `9x16`, `4x5`, `1x1`, `16x9`, `3x4`, `2x3`. A si
 not the plan's own is cropped from the centre of the frame, so check that nothing
 important sits at the edge.
 
+## Send only what was approved
+
+`sk export` makes drafts. It uses the newest file for each shot, so you can look at a deck
+while half the shots are still open. When the work is going to a client or an editor, use
+these two instead:
+
+```bash
+sk approve output/ --by "Dana Reyes" --what delivery   # a person has looked at all of it
+sk deliver output/                                     # the deck and the editor's files
+sk deliver output/ deck edit cut stills                # or name what you want
+```
+
+The approval needs a picture or a clip for every shot, and a check that accepted every
+picture. No check watches clips, so the approval says that person watched each one, and
+the command lists them. If a frame, a clip, the on-screen text or the brand lock changes
+after that, the approval ends and `sk deliver` refuses until someone approves again.
+
+The result is one folder in `export/deliveries/`:
+
+| File | What it is |
+|---|---|
+| `storyboard.pptx`, `edit/`, `rough-cut.mp4`, `stills-*/` | What you asked for |
+| `frames/`, `clips/` | The approved files, when the editor's files are there, so the edit list finds them |
+| `delivery.json` | Who approved, when, and the hash of every source and every file. It leaves out the approval's note, your prompts and the paths on your computer |
+| `SHA256SUMS` | The same hashes, for `shasum -a 256 -c SHA256SUMS` |
+
+Send the whole folder. Whoever gets it can check it with
+`sk deliver --verify <folder>`. `sk deliver output/ --check` says whether a run is ready
+and writes nothing.
+
+Two limits. It proves which frames and clips went in, and not that anyone has looked at the
+finished deck or cut, so open those before you send them. And the hashes show that a file
+changed, not who changed it: this is a record, not a signature.
+
 ## How the text is drawn
 
 The board's own page draws each still. The export tool opens that page in a browser

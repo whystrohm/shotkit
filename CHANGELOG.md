@@ -4,6 +4,36 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [3.11.0] - 2026-12-22
+
+A delivery that can be checked. Until now an export was made from whatever was newest, and
+nothing tied the files you sent to the ones a person had approved. Clips had no approval
+at all.
+
+### Added
+
+- **`sk approve output/ --by "Name" --what delivery`.** A person approves what ships: every
+  picture in use, which a check has accepted, and every clip in use, which they have
+  watched. Each is recorded by hash. Change, add or remove one and the approval ends.
+- **`sk deliver output/`.** Makes the deck and the editor's files from the approved pictures
+  and clips and nothing else, in `output/export/deliveries/<id>/`. Add `cut` or `stills`
+  for those. It refuses, and says why, when nobody approved, when something changed since,
+  or when a file came out incomplete. A finished delivery is never written over.
+- **`sk deliver --verify <folder>`.** Checks a delivery on any computer, without the
+  project. It names a file that changed, went missing or was added.
+
+`sk export` still makes drafts from an unfinished run, as before.
+
+### Fixed
+
+- A WebP frame shows in the deck, as a JPEG copy, when `ffmpeg` is installed. Before, its
+  slide said the frame was still to make. Without `ffmpeg` the export now names it.
+
+### Changed
+
+- `sk validate` and `sk export` no longer warn about clips nobody checked once a delivery
+  approval covers them.
+
 ## [3.10.2] - 2026-12-22
 
 Review fixes. A check that should have failed could pass, an approval could outlive the

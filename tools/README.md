@@ -320,6 +320,7 @@ review, and this is the other half.
 ```bash
 tools/sk approve output/ --by "Dana Reyes"
 tools/sk approve output/ --by "Dana Reyes" --what frames --note "ok to shoot"
+tools/sk approve output/ --by "Dana Reyes" --what delivery
 tools/sk approve output/ --list
 tools/sk approve.py --selftest
 ```
@@ -329,6 +330,24 @@ frames the hash of each shot's latest critique. Nothing else is edited. Frames c
 approved only when every shot's latest critique is ACCEPT. `validate_provenance.py` and
 the board report an approval that no longer holds. The name is whatever was typed: a
 record, not a signature.
+
+### `deliver.py`
+
+Makes the files to send, from exactly the pictures and clips named in a delivery approval.
+
+```bash
+tools/sk deliver output/                    # the deck and the editor's files
+tools/sk deliver output/ deck edit cut stills
+tools/sk deliver output/ --check            # is it ready? writes nothing
+tools/sk deliver --verify <delivery folder> # needs only the folder
+tools/sk deliver.py --selftest
+```
+
+It copies the approved files to an empty folder and runs `export.py` there, checks the
+result and the run again, then puts the folder in `output/export/deliveries/`. Exit codes:
+0 done, 2 asked wrongly, 3 not approved or no longer approved, 5 a file could not be made,
+written or verified, 6 the run changed meanwhile. Guide:
+[`docs/export.md`](../docs/export.md#send-only-what-was-approved).
 
 ### `design.py`
 

@@ -112,6 +112,7 @@ run "critique: fixtures"             "$TOOLS/validate_critique.py" --examples
 # Provenance chain
 run "provenance: selftest"           "$TOOLS/validate_provenance.py" --selftest
 run "approvals: selftest"            "$TOOLS/approve.py" --selftest
+run "deliver: selftest"              "$TOOLS/deliver.py" --selftest
 run "provenance: worked run"         "$TOOLS/validate_provenance.py" --examples --require-accept
 run "provenance: long-form example"  "$TOOLS/validate_provenance.py" \
   skills/long-form-architect/examples/the-orchard-three-scenes

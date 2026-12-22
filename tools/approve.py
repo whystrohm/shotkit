@@ -6,6 +6,7 @@ second thing down: who approved, when, and exactly what they approved, by hash.
 
   approve.py output/ --by "Dana Reyes"                  approve the plan (shots.json)
   approve.py output/ --by "Dana Reyes" --what frames    approve the accepted frames
+  approve.py output/ --by "Dana Reyes" --what delivery  approve the pictures and the clips that ship
   approve.py output/ --by "Dana Reyes" --note "ok to shoot"
   approve.py output/ --list                             every approval, and if it still holds
   approve.py --selftest
@@ -15,6 +16,10 @@ the pinned plan are left alone. An approval holds while shots.json, the on-scree
 the brand lock have the hashes they had. An approval of the frames also needs each shot's
 latest critique and reviewed image to match, and that image to be the one the board and
 the export use: a newer frame nobody has checked ends it. `sk validate` and the board say when one no longer holds.
+
+An approval of the delivery is for the end: every picture in use was accepted by a check,
+and the person has watched every clip in use, because no check watches clips. It names each
+clip by hash, and `sk deliver` ships those files and nothing else.
 
 What this is not. The name is whatever was typed. It is a record, not a signature, and
 it does not prove who was at the keyboard.
@@ -32,11 +37,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shotkit import (  # noqa: E402
-    ISO_INSTANT_RE, RUN_ID_RE, Stop, critique_paths, find_frame, folder_ref, iso_instant, links_work, load_json,
+    ISO_INSTANT_RE, RUN_ID_RE, Stop, critique_paths, find_clip, find_frame, folder_ref, iso_instant, links_work, load_json,
     own_file, own_folder, sha256_file, twin_pictures,
 )
 
-WHAT = ("plan", "frames")
+WHAT = ("plan", "frames", "delivery")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -96,6 +101,20 @@ def _pins(out_dir: Path) -> dict[str, str | None]:
             for key, path in files.items()}
 
 
+def clips_in_use(out_dir: Path) -> dict[str, dict]:
+    """The clip each shot uses, by path and hash. A shot with none is not in it."""
+    found = {s: find_clip(out_dir, s) for s in _shot_ids(out_dir)}
+    return {s: {"path": str(p.relative_to(out_dir)), "sha256": sha256_file(p)} for s, p in found.items() if p}
+
+
+def _empty_shots(out_dir: Path) -> tuple[list[str], list[str]]:
+    """Shots with no picture and no clip: (those the plan needs, those it marks optional)."""
+    doc, _ = load_json(out_dir / "shots.json")
+    optional = {s.get("id") for s in (doc or {}).get("shots") or [] if isinstance(s, dict) and s.get("optional") is True}
+    empty = [s for s in _shot_ids(out_dir) if not find_frame(out_dir, s) and not find_clip(out_dir, s)]
+    return [s for s in empty if s not in optional], [s for s in empty if s in optional]
+
+
 def _shot_ids(out_dir: Path) -> list[str]:
     doc, err = load_json(out_dir / "shots.json")
     if err or not isinstance(doc, dict):
@@ -120,13 +139,15 @@ def read_approvals(out_dir: Path) -> tuple[list[dict], list[str]]:
         if not isinstance(doc.get("by"), str) or not doc["by"].strip():
             problems.append("'by' is missing")
         if doc.get("what") not in WHAT:
-            problems.append("'what' must be plan or frames")
+            problems.append("'what' must be plan, frames or delivery")
         if not isinstance(doc.get("at"), str) or not ISO_INSTANT_RE.match(doc["at"]):
             problems.append("'at' must be a UTC time like 2026-01-31T09:00:00Z")
         if not isinstance(doc.get("shots_sha256"), str) or not SHA_RE.match(doc["shots_sha256"]):
             problems.append("'shots_sha256' must be a SHA-256")
-        if doc.get("what") == "frames" and not isinstance(doc.get("frames"), dict):
-            problems.append("a frames approval needs 'frames'")
+        if doc.get("what") in ("frames", "delivery") and not isinstance(doc.get("frames"), dict):
+            problems.append(f"a {doc['what']} approval needs 'frames'")
+        if doc.get("what") == "delivery" and not isinstance(doc.get("clips"), dict):
+            problems.append("a delivery approval needs 'clips'")
         if problems:
             errors.append(f"{rel}: " + "; ".join(problems))
             continue
@@ -157,7 +178,15 @@ def status(out_dir: Path) -> tuple[list[dict], list[str]]:
         for key, name in (("text_overlays_sha256", "the on-screen text"), ("brand_lock_sha256", "the brand lock")):
             if key in doc and doc[key] != pins.get(key):
                 why.append(f"{name} has changed since")
-        if doc["what"] == "frames":
+        if doc["what"] == "delivery":
+            now_clips = clips_in_use(out_dir)
+            for shot_id in sorted(set(now_clips) | set(doc["clips"])):
+                if now_clips.get(shot_id) != doc["clips"].get(shot_id):
+                    why.append(f"{shot_id}'s clip has changed since")
+            with_frame = {s for s in _shot_ids(out_dir) if find_frame(out_dir, s)}
+            why += [f"{s} has a picture it did not have" for s in sorted(with_frame - set(doc["frames"]))]
+            why += [f"{s} has no picture any more" for s in sorted(set(doc["frames"]) - with_frame)]
+        if doc["what"] in ("frames", "delivery"):
             for shot_id, was in sorted(doc["frames"].items()):
                 now = latest.get(shot_id)
                 if not now or now.get("critique_sha256") != (was or {}).get("critique_sha256"):
@@ -180,7 +209,7 @@ def approve(out_dir: Path, by: str, what: str, note: str | None, at: str | None 
     if not by:
         raise Stop("say who is approving: --by \"Name\"")
     if what not in WHAT:
-        raise Stop("--what is plan or frames")
+        raise Stop("--what is plan, frames or delivery")
     shots_path = out_dir / "shots.json"
     if not shots_path.is_file():
         raise Stop(f"no shots.json in {out_dir}")
@@ -199,16 +228,24 @@ def approve(out_dir: Path, by: str, what: str, note: str | None, at: str | None 
     }
     if note and note.strip():
         doc["note"] = note.strip()
-    if what == "frames":
+    if what in ("frames", "delivery"):
         from validate_provenance import validate_tree  # here, because that module reads this one
 
         chain_errors = validate_tree(out_dir, frames_optional=True, with_approvals=False).errors
         latest, shot_ids = _latest_critiques(out_dir), _shot_ids(out_dir)
         if chain_errors:
-            raise Stop("the run does not pass its checks, so its frames cannot be approved. Run: sk validate "
+            raise Stop(f"the run does not pass its checks, so its {what} cannot be approved. Run: sk validate "
                        f"{out_dir}")
+        if what == "delivery":
+            needed, _ = _empty_shots(out_dir)
+            if needed or not shot_ids:
+                raise Stop("a delivery needs a picture or a clip for every shot. Still to make: "
+                           + (", ".join(needed) or "every shot"))
+            doc["clips"] = clips_in_use(out_dir)
+            # A shot that is only a clip has no frame for a check to accept. The person's yes covers it.
+            shot_ids = [s for s in shot_ids if find_frame(out_dir, s)]
         open_shots = [s for s in shot_ids if (latest.get(s) or {}).get("verdict") != "ACCEPT"]
-        if open_shots or not shot_ids:
+        if open_shots or (not shot_ids and what == "frames"):
             raise Stop("frames can be approved when every shot's latest critique is ACCEPT. Still open: "
                        + (", ".join(open_shots) or "every shot"))
         unavailable = [s for s in shot_ids if not _reviewed_image_matches(out_dir, latest[s])]
@@ -407,7 +444,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description="Record that a person approved a plan or a set of frames.")
     p.add_argument("output_dir", nargs="?", type=Path, help="Folder that holds shots.json and run.json")
     p.add_argument("--by", help="Who is approving")
-    p.add_argument("--what", default="plan", choices=WHAT, help="plan (default) or frames")
+    p.add_argument("--what", default="plan", choices=WHAT, help="plan (default), frames, or delivery: every picture and clip that ships")
     p.add_argument("--note", help="A line to keep with the approval")
     p.add_argument("--list", action="store_true", help="Show every approval and whether it still holds")
     p.add_argument("--selftest", action="store_true", help="Prove the tool's guarantees")
@@ -425,6 +462,14 @@ def main() -> int:
         print(f"shotkit: {stop}", file=sys.stderr)
         return 1
     print(f"Recorded: {args.by} approved the {args.what}. {path}")
+    if args.what == "delivery":
+        clips = json.loads(path.read_text(encoding="utf-8"))["clips"]
+        if clips:
+            print(f"  This says {args.by} has watched: {', '.join(c['path'] for c in clips.values())}")
+        left = _empty_shots(args.output_dir)[1]
+        if left:
+            print(f"  Optional shots with nothing in them, so not delivered: {', '.join(left)}")
+        print(f"  Next: sk deliver {args.output_dir}")
     return 0
 
 

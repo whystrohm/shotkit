@@ -863,20 +863,26 @@ def make_deck(page: Page, dest: Path, scratch: Path) -> dict:
     folder = scratch / "deck"
     folder.mkdir(exist_ok=True)
     pictures: dict[str, tuple[Path, tuple[int, int] | None]] = {}
+    undrawn: list[str] = []
     for shot in shots:
         if not shot["frames"]:
             continue
         path = page.out_dir / shot["frames"][-1]["path"]
-        if path.suffix.lower() not in (".png", ".jpg", ".jpeg") or not path.is_file():
+        if not path.is_file():
             continue
+        # PowerPoint and Keynote do not all open a WebP, so it goes in as a JPEG.
+        native = path.suffix.lower() in (".png", ".jpg", ".jpeg")
         size = image_size(path)
-        if ffmpeg and (path.stat().st_size > 1_200_000 or (size and max(size) > 2200)):
+        if ffmpeg and (not native or path.stat().st_size > 1_200_000 or (size and max(size) > 2200)):
             small = folder / f"{shot['id']}.jpg"
             done = subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(path), "-vf",
                                    "scale=w=1800:h=1800:force_original_aspect_ratio=decrease", "-q:v", "3", str(small)],
                                   capture_output=True)
             if done.returncode == 0 and small.is_file():
-                path, size = small, image_size(small)
+                path, size, native = small, image_size(small), True
+        if not native:
+            undrawn.append(shot["id"])
+            continue
         pictures[shot["id"]] = (path, size)
 
     def label(s: Slide, x: float, y: float, w: float, text: str, colour: str, size: float = 8.5,
@@ -1394,7 +1400,8 @@ def make_deck(page: Page, dest: Path, scratch: Path) -> dict:
     out = own_place(page.out_dir, dest / "storyboard.pptx")
     write_pptx(out, slides, title, str(data["rendered_at"]), theme_xml(c, display, body), master_xml(c))
     return {"file": str(out), "slides": len(slides), "with_text": True,
-            "missing": [x["id"] for x in shots if not x["frames"]]}
+            "missing": [x["id"] for x in shots if not x["frames"]], "undrawn": undrawn,
+            "embedded": {shot_id: sha256_file(path) for shot_id, (path, _) in pictures.items()}}
 
 
 # --------------------------------------------------------------------------
@@ -1625,7 +1632,8 @@ def export(out_dir: Path, what: list[str], sizes: list[str] | None = None, music
                     raise
                 report["skipped"].append(f"{kind}: {stop}")
         report["unchecked"], clips = unchecked(page.out_dir, page.shots)
-        report["unchecked_clips"] = clips if "cut" in report or "edit" in report else []
+        signed = any(a.get("holds") and a.get("what") == "delivery" for a in page.data.get("approvals") or [])
+        report["unchecked_clips"] = clips if not signed and ("cut" in report or "edit" in report) else []
     return report
 
 
@@ -1647,6 +1655,8 @@ def say(report: dict, out_dir: Path) -> None:
         print(f"  deck     {r['slides']} slides. {rel(r['file'])}")
         if r["missing"]:
             print(f"           no frame yet, so the slide shows a panel that says what is still to make: {', '.join(r['missing'])}")
+        if r["undrawn"]:
+            print(f"           not shown, because a WebP frame needs ffmpeg to go in a deck: {', '.join(r['undrawn'])}")
     if "cut" in report:
         r = report["cut"]
         print(f"  cut      {r['seconds']:g} seconds, {r['shots']} shots, {r['clips']} of them clips. {rel(r['file'])}")

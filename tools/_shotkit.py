@@ -383,6 +383,16 @@ def find_frame(output_dir: Path, shot_id: str, round_no: int | None = None) -> P
     return None
 
 
+def find_clip(output_dir: Path, shot_id: str) -> Path | None:
+    """The clip in use for a shot: the newest round's, in the order the board looks for them."""
+    for _, directory in reversed(round_dirs(output_dir, "clips")):
+        for ext in CLIP_EXTS:
+            path = directory / f"{shot_id}.{ext}"
+            if own_file(output_dir, path):
+                return path
+    return None
+
+
 def twin_pictures(output_dir: Path) -> list[tuple[int, str, list[str]]]:
     """
     Shots with more than one picture in one round: [(round, shot id, paths)].

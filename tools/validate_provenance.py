@@ -386,10 +386,13 @@ def check_coverage(report: Report, run_doc: dict | None) -> None:
         for path in directory.iterdir()
         if path.suffix.lstrip(".").lower() in CLIP_EXTS and not path.name.startswith(".")
     })
-    if clips:
+    from approve import status as approval_status  # here, because approve.py reads this module
+
+    signed = any(a["holds"] and a["what"] == "delivery" for a in approval_status(report.output_dir)[0])
+    if clips and not signed:
         report.warnings.append(
             f"coverage: the clips of {', '.join(clips)} are not covered by any check or approval. "
-            f"Watch them before you hand the cut over"
+            f"Watch them, then: sk approve <folder> --by \"Name\" --what delivery"
         )
 
     for shot_id in shot_ids:

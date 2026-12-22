@@ -11,6 +11,7 @@
 #   sk validate output/          every check a finished storyboard has to pass
 #   sk copy <prompts-file>       copy one prompt to the clipboard
 #   sk approve output/ --by "Name"   record that a person approved the plan
+#   sk deliver output/           ship exactly the pictures and clips a person approved
 #   sk export output/            stills for a carousel, a PowerPoint deck, a rough cut
 #   sk design output/            draw frames in code from the brand: screens, numbers, quotes
 #   sk check                     check the install itself
@@ -100,6 +101,7 @@ case "$cmd" in
   preview)  run_tool 0 shots-to-html.py "$@" ;;
   copy)     run_tool 0 copy-prompt.py "$@" ;;
   approve)  run_tool 1 approve.py "$@" ;;
+  deliver)  run_tool 1 deliver.py "$@" ;;
   export)   run_tool 0 export.py "$@" ;;
   design)   run_tool 0 design.py "$@" ;;
   setup)    setup && echo "shotkit: the checks are ready." ;;
@@ -158,6 +160,6 @@ case "$cmd" in
       board.py|generate.py|media.py|shots-to-html.py|copy-prompt.py|export.py|design.py) run_tool 0 "$cmd" "$@" ;;
       *) run_tool 1 "$cmd" "$@" ;;
     esac ;;
-  help|-h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+  help|-h|--help) sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
   *) echo "shotkit: unknown command '$cmd'. Try: sk help" >&2; exit 2 ;;
 esac
