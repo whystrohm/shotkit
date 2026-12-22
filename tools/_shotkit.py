@@ -396,7 +396,7 @@ def twin_pictures(output_dir: Path) -> list[tuple[int, str, list[str]]]:
 
     def collect(round_no: int, directory: Path, skip: set[str]) -> None:
         for path in sorted(directory.iterdir()):
-            if path.suffix.lstrip(".").lower() in IMAGE_EXTS and not path.name.startswith(".") and path.stem not in skip:
+            if path.suffix.lstrip(".").lower() in IMAGE_EXTS and SHOT_ID_RE.match(path.stem) and path.stem not in skip:
                 names.setdefault((round_no, path.stem), []).append(str(path.relative_to(output_dir)))
 
     for round_no, directory in round_dirs(output_dir, "frames"):

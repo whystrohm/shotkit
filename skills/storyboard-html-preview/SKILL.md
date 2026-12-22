@@ -224,12 +224,13 @@ The page on its own, moved or sent by email, loses its pictures. When the user w
 or share the preview, embed them so the one file is enough:
 
 ```bash
-~/.claude/shotkit-tools/sk preview output/ --inline-images
+~/.claude/shotkit-tools/sk preview output/ --inline-images --no-web-fonts
 # from a repo clone:
-# tools/sk preview output/ --inline-images
+# tools/sk preview output/ --inline-images --no-web-fonts
 ```
 
-The file grows by about a third more than the frames weigh.
+The file grows by about a third more than the frames weigh. It asks no other site for
+anything, so a reader without the brand's fonts sees the system's instead.
 
 If a shot's `assets.generated` entry carries a `sha256` and the file no longer matches it,
 render the frame but say so on the page. That mismatch means the frame changed after it was

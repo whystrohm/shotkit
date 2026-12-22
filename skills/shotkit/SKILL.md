@@ -256,7 +256,7 @@ every time, without being asked:
 | "use my photos", names a folder, or files were dropped on the board | See "Starting from the user's own photos and clips" |
 | "fill the gaps", "make the bridges" | `SK generate output/ --model flux` for stills, `--model kling` for bridges, same rule. Shots on the user's own media are skipped. |
 | "open the board" | `SK board output/ --open` |
-| "send this to the client" | `SK preview output/`, and give them `output/preview.html` |
+| "send this to the client" | `SK preview output/ --inline-images --no-web-fonts`, and give them `output/preview.html`. Without those options the page loses its pictures when it leaves the folder |
 
 ## Making frames and clips
 

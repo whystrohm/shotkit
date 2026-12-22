@@ -22,6 +22,9 @@ picture it was given for, and clips with a character in them could not be made.
   folders for one round, `round-2` and `round-02`, count too.
 - **A check has to have looked at the picture in use.** `sk validate` now fails a shot
   whose newest check names some other picture.
+- **A stray prompt no longer pays for an accepted frame again.** `sk generate` skips a
+  shot whose newest check accepted its frame, even when a later prompt file names it. Add
+  `--replace` to make it again.
 - **A frame made again in another format replaces the old file**, and no longer leaves both.
 - **Clips with a character in them are made.** The prompt rules ask a clip to name its
   start frame under `# refs:`, and `sk generate` skipped every clip that did. It now starts

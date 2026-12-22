@@ -406,7 +406,10 @@ def check_coverage(report: Report, run_doc: dict | None) -> None:
         # The picture in use has to be the picture that check looked at. When the reviewed
         # file is gone, or is this one with new bytes, its hash check has said so already.
         ref, digest = report.reviewed.get((shot_id, latest), (None, None))
-        in_use = find_frame(report.output_dir, shot_id, latest)
+        in_use = find_frame(report.output_dir, shot_id)
+        named = in_use.parent.name[len("round-"):] if in_use and in_use.parent.name.startswith("round-") else ""
+        if named and str(int(named)) not in entry["rounds"]:
+            continue  # a round with no check at all, which is an error above
         reviewed = report.output_dir / ref if isinstance(ref, str) else None
         if digest and in_use and reviewed and reviewed.is_file() and not in_use.samefile(reviewed) \
                 and sha256_file(in_use) != digest:
@@ -751,6 +754,18 @@ def selftest() -> int:
         review.write_text(json.dumps(said))
         shutil.copy(scratch / "frames/round-1/shot_01.png", scratch / "frames/round-2/shot_02.png")
         elsewhere = validate_tree(scratch)
+        shutil.copy(WORKED_RUN / "frames/round-2/shot_02.png", scratch / "frames/round-2/shot_02.png")
+        shutil.copy(WORKED_RUN / "critiques/round-2/shot_02.critique.json", review)
+        (scratch / "critiques/round-3").mkdir()
+        third = json.loads(review.read_text())
+        third["round"] = 3
+        (scratch / "critiques/round-3/shot_02.critique.json").write_text(json.dumps(third))
+        (scratch / "generated").mkdir()
+        shutil.copy(scratch / "frames/round-1/shot_01.png", scratch / "generated/shot_02.png")
+        again = validate_tree(scratch)
+        third["image_ref"], third["image_sha256"] = said["image_ref"], said["image_sha256"]
+        (scratch / "critiques/round-3/shot_02.critique.json").write_text(json.dumps(third))
+        later = validate_tree(scratch)
         for label, good in (
             ("a clip is named as not checked, and is not an error",
              not clip.errors and any("clips of shot_01" in w for w in clip.warnings)),
@@ -759,6 +774,8 @@ def selftest() -> int:
             ("two folders for one round is an error", any("frames/round-02/shot_02.png" in e for e in split.errors)),
             ("a check that looked at another picture does not cover the one in use",
              any("never reviewed" in e for e in elsewhere.errors)),
+            ("nor does a later check that names an old picture", any("never reviewed" in e for e in later.errors)),
+            ("a picture checked again later is still checked, with an old generated/ copy about", not again.errors),
         ):
             print(f"  {'ok  ' if good else 'FAIL'}  selftest: {label}")
             ok = ok and good

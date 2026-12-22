@@ -64,6 +64,7 @@ from pathlib import Path
 
 from _shotkit import (
     CLIP_EXTS, IMAGE_EXTS, SHOT_ID_RE, folder_ref, inside, is_picture, iso_instant, load_json, own_file, round_dirs,
+    sha256_file,
 )
 
 TOOLS = Path(__file__).resolve().parent
@@ -546,6 +547,17 @@ def accepted_earlier(out_dir: Path, reviews: str, shot_id: str, round_no: int) -
     return False
 
 
+def last_verdict(out_dir: Path, shot_id: str, round_no: int) -> str | None:
+    """What the newest check before this round said about a shot's frame."""
+    for n, directory in reversed(round_dirs(out_dir, "critiques")):
+        path = directory / f"{shot_id}.critique.json"
+        if n < round_no and own_file(out_dir, path):
+            data, err = load_json(path)
+            if not err and isinstance(data, dict):
+                return str(data.get("verdict") or "").upper() or None
+    return None
+
+
 def resolve_refs(out_dir: Path, refs: list[str]) -> tuple[list[Path], str | None]:
     """The reference pictures a prompt names, as files of this run, or the reason one is not.
 
@@ -666,6 +678,10 @@ def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | N
         if sketches and not replace and accepted_earlier(out_dir, reviews, shot_id, round_no):
             skipped.append((shot_id, "its sketch is approved in an earlier round. Add --replace to make it again"))
             continue
+        if not video and not sketches and not replace and last_verdict(out_dir, shot_id, round_no) == "ACCEPT":
+            # A later prompt file that happens to name the shot is not a decision to pay for it again.
+            skipped.append((shot_id, "its frame is accepted in an earlier round. Add --replace to make it again"))
+            continue
         if have and not video and reviewed:
             skipped.append((shot_id, f"round {round_no} {'sketch' if sketches else 'frame'} is reviewed and stays as it is"))
             continue
@@ -733,6 +749,8 @@ def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | N
             "end_frame": end_frame, "seconds": seconds,
             "dest": out_dir / kind / f"round-{round_no}" / shot_id,
             "refs": refs,
+            # The user's own clip is never cleared away, whatever is made beside it.
+            "replaces": (have, sha256_file(have)) if have and source.get("type") != "own" else None,
             "input": build_input(schema, entry["body"], aspect, entry["params"], frame, seconds, end_frame, sound, refs),
         })
     return {"endpoint": endpoint, "generator": generator, "video": video, "kind": kind,
@@ -864,14 +882,15 @@ def execute(out_dir: Path, the_plan: dict, key: str, workers: int, resend: bool 
                 result = run_request(the_plan["endpoint"], key, job["input"], submitted)
             url, kind = result_url(result)
             path = download(url, job["dest"], kind)
-            # Made again in another format: the picture it replaces would be a second one for the shot.
-            # A file that was reviewed while this one was being made is left for `sk validate` to name.
+            # Made again in another format: the picture it replaces would be a second one for the
+            # shot. Only the file the plan set out to replace goes, and only if it is still that file
+            # and nobody reviewed it while this one was being made.
+            old, was = job.get("replaces") or (None, None)
+            same_kind = old and (old.suffix.lstrip(".").lower() in CLIP_EXTS) == (path.suffix.lstrip(".").lower() in CLIP_EXTS)
             reviews = {"frames": "critiques", "sketches": "critiques/sketches"}.get(the_plan["kind"])
             seen = reviews and (out_dir / reviews / f"round-{job['round']}" / f"{job['shot']}.critique.json").exists()
-            for ext in () if seen else IMAGE_EXTS + CLIP_EXTS:
-                old = job["dest"].with_name(f"{job['dest'].name}.{ext}")
-                if old.is_file() and not old.is_symlink() and not old.samefile(path):
-                    old.unlink()
+            if same_kind and not seen and own_file(out_dir, old) and not old.samefile(path) and sha256_file(old) == was:
+                old.unlink()
             log({**base, "at": iso_instant(), "event": "saved", "request_id": request["id"],
                  "path": str(path.relative_to(out_dir)), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
             with lock:
@@ -1044,6 +1063,15 @@ def selftest() -> int:
             reviewed = plan(run, "test/image", "flux", None, replace=True)
             checks.append(("a reviewed frame is never regenerated", not reviewed["jobs"] and len(reviewed["skipped"]) == 2))
 
+            stray = Path(tmp) / "stray"
+            shutil.copytree(run, stray)
+            (stray / "prompts/round-3").mkdir()
+            shutil.copy(stray / "prompts/round-1/flux.txt", stray / "prompts/round-3/flux.txt")
+            held_back = plan(stray, "test/image", "flux", None, replace=False)
+            checks.append(("a stray later prompt does not pay for an accepted frame again",
+                           not held_back["jobs"] and all("accepted" in why for _, why in held_back["skipped"])))
+            checks.append(("and --replace still makes it", len(plan(stray, "test/image", "flux", None, replace=True)["jobs"]) == 2))
+
             shutil.rmtree(run / "critiques")
             kept = plan(run, "test/image", "flux", None, replace=False)
             checks.append(("a shot that has a frame is skipped", not kept["jobs"]))
@@ -1186,6 +1214,24 @@ def selftest() -> int:
             execute(remade, again, "test-key", workers=1)
             checks.append(("a frame made again in another format leaves one picture, not two",
                            [p.name for p in (remade / "frames/round-1").glob("shot_01.*")] == ["shot_01.png"]))
+            dropped = Path(tmp) / "dropped"
+            shutil.copytree(run, dropped)
+            (dropped / "frames/round-1/shot_01.png").unlink()
+            open_plan = plan(dropped, "test/image", "flux", {"shot_01"}, replace=False)
+            (dropped / "frames/round-1/shot_01.webp").write_bytes(b"dropped in while it ran")
+            execute(dropped, open_plan, "test-key", workers=1)
+            checks.append(("a picture dropped in while a request ran is not cleared away",
+                           (dropped / "frames/round-1/shot_01.webp").exists()))
+            midway = Path(tmp) / "midway"
+            shutil.copytree(run, midway)
+            (midway / "frames/round-1/shot_01.png").rename(midway / "frames/round-1/shot_01.webp")
+            shutil.rmtree(midway / "critiques", ignore_errors=True)
+            redo = plan(midway, "test/image", "flux", {"shot_01"}, replace=True)
+            (midway / "critiques/round-1").mkdir(parents=True)
+            (midway / "critiques/round-1/shot_01.critique.json").write_text("{}")
+            execute(midway, redo, "test-key", workers=1)
+            checks.append(("nor is a picture that was reviewed while its remake ran",
+                           bool(redo["jobs"]) and (midway / "frames/round-1/shot_01.webp").exists()))
             checks.append(("logs the request id on submit and the hash on save",
                            sum(1 for e in log if e["event"] == "submitted" and e.get("request_id")) == 2
                            and sum(1 for e in log if e["event"] == "saved" and len(e.get("sha256", "")) == 64) == 2))
