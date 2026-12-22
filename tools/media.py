@@ -97,13 +97,29 @@ def image_size(path: Path) -> tuple[int, int] | None:
     return None
 
 
+# The formats a photo or a clip can have, for ffmpeg. It knows many more, and some of those
+# are only a list of other files or addresses to open.
+FORMATS = "mov,matroska,image2,png_pipe,jpeg_pipe,webp_pipe,webp,tiff_pipe"
+
+
+def media_input(path: Path) -> list[str]:
+    """How ffmpeg and ffprobe are given a photo or a clip: held to those formats, and by its
+    full path, so a file in a folder named `http:` is never read as an address.
+
+    ffmpeg reads a picture's path with `%01d` in it as a numbered series and opens a file in
+    some other folder. Where there is a percent sign it is told to take the name as it is."""
+    full = path.resolve()
+    as_named = ["-f", "image2", "-pattern_type", "none"] if "%" in str(full) and kind_of(full) == "photo" else []
+    return ["-format_whitelist", FORMATS, *as_named, "-i", str(full)]
+
+
 def probe(path: Path, kind: str) -> dict:
     """Size, and for a clip its length and frame rate. Missing values stay None."""
     info: dict = {"width": None, "height": None, "duration_s": None, "fps": None}
-    if have("ffprobe"):
+    if have("ffprobe") and is_media(path):
         out = run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
                    "stream=width,height,r_frame_rate,duration:stream_side_data=rotation:format=duration",
-                   "-of", "json", str(path)])
+                   "-of", "json", *media_input(path)])
         try:
             doc = json.loads(out.stdout or b"{}")
             stream = (doc.get("streams") or [{}])[0]
@@ -139,22 +155,24 @@ def aspect_name(w: int | None, h: int | None) -> str | None:
 
 def still(src: Path, dest: Path, at: float | None = None, edge: int | None = THUMB_EDGE) -> bool:
     """One JPEG from a photo or from a moment in a clip. False if nothing here can make it."""
+    if not is_media(src):
+        return False
     dest.parent.mkdir(parents=True, exist_ok=True)
     if have("ffmpeg"):
         cmd = ["ffmpeg", "-v", "error", "-y"]
         if at is not None:
             cmd += ["-ss", f"{max(at, 0):.2f}"]
-        cmd += ["-i", str(src), "-frames:v", "1"]
+        cmd += [*media_input(src), "-frames:v", "1"]
         if edge:
             cmd += ["-vf", f"scale='min({edge},iw)':'min({edge},ih)':force_original_aspect_ratio=decrease"]
-        cmd += ["-q:v", "3", str(dest)]
+        cmd += ["-q:v", "3", "-update", "1", str(dest)]  # -update: write to this name, whatever is in it
         if run(cmd).returncode == 0 and dest.exists() and dest.stat().st_size:
             return True
     if at is None and have("sips"):
         cmd = ["sips", "-s", "format", "jpeg"]
         if edge:
             cmd += ["-Z", str(edge)]
-        cmd += [str(src), "--out", str(dest)]
+        cmd += [str(src.resolve()), "--out", str(dest)]
         if run(cmd).returncode == 0 and dest.exists() and dest.stat().st_size:
             return True
     return False
@@ -180,14 +198,18 @@ def is_media(path: Path) -> bool:
             return False
         with real.open("rb") as handle:
             head = handle.read(16)
+        # A movie file starts with a part that gives its own length. Text that only has the
+        # right letters in the right place gives a length no such file has.
+        length = int.from_bytes(head[:4], "big")
+        fits = length in (0, 1) or 8 <= length <= real.stat().st_size
     except (OSError, ValueError, RuntimeError):
         return False
     return (
         head.startswith(b"\x89PNG\r\n\x1a\n") or head.startswith(b"\xff\xd8\xff")           # PNG, JPEG
         or (head[:4] == b"RIFF" and head[8:12] == b"WEBP")                                  # WebP
         or head[:4] in (b"II*\x00", b"MM\x00*")                                            # TIFF
-        or head[4:8] == b"ftyp"                                                             # HEIC, MP4, MOV, M4V
-        or head[4:8] in (b"moov", b"mdat", b"wide", b"free", b"skip")                       # older MOV
+        or (fits and head[4:8] == b"ftyp")                                                  # HEIC, MP4, MOV, M4V
+        or (fits and head[4:8] in (b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot", b"uuid", b"styp"))  # other MOV and MP4
         or head[:4] == b"\x1a\x45\xdf\xa3"                                                 # WebM
     )
 
@@ -302,7 +324,7 @@ def place(out_dir: Path, replace: bool = False) -> tuple[list[str], list[str]]:
         if item is None:
             problems.append(f"{shot_id}: media '{source.get('media')}' is not in media.json")
             continue
-        src = Path(str(item.get("file") or ""))
+        src = Path(str(item.get("file") or "")).resolve()
         if not src.is_file():
             problems.append(f"{shot_id}: {src} is gone. Scan the folder again.")
             continue
@@ -433,6 +455,30 @@ def selftest() -> int:
             item = by_name["pan.mp4"]
             checks.append(("a clip's length is read", item["duration_s"] is not None and 1.8 <= item["duration_s"] <= 2.2))
             checks.append(("a clip gets its first, middle and last frame", len(item["thumbs"]) == 3))
+            # A list of other files to open, under a clip's name.
+            fake = Path(tmp) / "fake.mp4"
+            fake.write_bytes(b"ffconcat version 1.0\nfile 'pan.mp4'\n")
+            shutil.copy(shoot / "pan.mp4", Path(tmp) / "pan.mp4")
+            checks.append(("a file that only calls itself a clip is never opened",
+                           probe(fake, "clip")["width"] is None and probe(Path(tmp) / "pan.mp4", "clip")["width"] == 160
+                           and not still(fake, Path(tmp) / "fake.jpg", 0.0)))
+            for start in ("<!--free-->", "<!--ftyp-->", "<!--mdat-->", " <aaftyp:MPD "):
+                fake.write_text(start + '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"/>')
+                checks.append((f"a list of clips that starts {start.strip()} is not a clip", not is_media(fake)))
+            # ffmpeg reads and writes `run%01d` as run1, run2 and so on.
+            counted, beside = Path(tmp) / "run%01d", Path(tmp) / "run1"
+            counted.mkdir()
+            beside.mkdir()
+            tiny_png(counted / "a.png", 64, 32, (0, 0, 255))
+            tiny_png(beside / "a.png", 160, 90, (255, 0, 0))
+            (beside / "t.jpg").write_text("not to be touched")
+            made = still(counted / "a.png", counted / "t.jpg")
+            checks.append(("a percent sign in a folder's name does not lead to the folder beside it",
+                           made and image_size(counted / "t.jpg") == (64, 32) and probe(counted / "a.png", "photo")["width"] == 64
+                           and (beside / "t.jpg").read_text() == "not to be touched"))
+            given = media_input(Path("http:/127.0.0.1/x.mp4"))
+            checks.append(("a file is given to ffmpeg by its full path, held to photo and clip formats",
+                           Path(given[-1]).is_absolute() and given[0] == "-format_whitelist" and "concat" not in given[1]))
 
         # a note and a second scan
         by_name["wide.png"]["note"] = "a wide of the shop front"

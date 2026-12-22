@@ -74,7 +74,7 @@ def scan_text(text: str) -> list[tuple[int, str, str]]:
 def tracked_files() -> list[Path]:
     try:
         out = subprocess.run(
-            ["git", "-C", str(ROOT), "ls-files", "--cached", "--others", "--exclude-standard"],
+            ["git", "-c", "core.fsmonitor=false", "-C", str(ROOT), "ls-files", "--cached", "--others", "--exclude-standard"],
             capture_output=True, text=True, check=True,
         ).stdout
         return [ROOT / line for line in out.splitlines() if line]

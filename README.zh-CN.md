@@ -61,7 +61,7 @@ Shotkit 插件负责规划镜头、检查画面并生成粗剪。Canvas 支持�
 
 可以先看[一次真实的 Canvas 运行](https://whystrohm.com/blog/shotkit-canvas-one-real-run)和[它的看板](https://whystrohm.com/shotkit/examples/whystrohm-how-we-work/board.html)。
 
-目前 Mac 下载版为 Canvas 3.8.1，Claude Code 插件为 3.11.0。
+目前 Mac 下载版为 Canvas 3.8.1，Claude Code 插件为 3.11.1。
 从 [最新版本页](https://github.com/whystrohm/shotkit/releases/latest) 的 **Assets** 下载
 `shotkit-canvas-v3.8.1.zip` 和对应的校验文件。
 

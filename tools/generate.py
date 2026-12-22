@@ -171,6 +171,9 @@ def http(url: str, key: str | None = None, body: dict | None = None, timeout: in
     headers = {"User-Agent": AGENT, "Accept": "application/json"}
     data = None
     if key:
+        to = urllib.parse.urlparse(url)
+        if to.scheme != "https" and to.hostname not in ("127.0.0.1", "localhost", "::1"):
+            raise Stop(f"the fal key is only sent over https, so nothing was sent to {to.scheme}://{to.netloc}")
         headers["Authorization"] = f"Key {key}"
     if body is not None:
         data = json.dumps(body).encode("utf-8")
@@ -469,7 +472,7 @@ def read_prompts(out_dir: Path, generator: str, base: str = "prompts") -> dict[s
     for round_no, directory in round_dirs(out_dir, base):
         for name in (f"{generator}.txt", f"revised-{generator}.txt"):
             path = directory / name
-            if not path.is_file() or not inside(out_dir, path):
+            if not own_file(out_dir, path):
                 continue
             current = None
             for raw in path.read_text(encoding="utf-8").splitlines():
@@ -514,11 +517,11 @@ def existing(out_dir: Path, kind: str, round_no: int, shot_id: str) -> Path | No
 
 def newest_frame(out_dir: Path, shot_id: str) -> Path | None:
     """The frame a clip starts from. It is uploaded, so a file that is a link out of the
-    run folder is not this run's frame and is never returned."""
+    run folder, or to a hidden file such as .env, is not this run's frame and is never returned."""
     for round_no, _ in reversed(round_dirs(out_dir, "frames")):
         path = existing(out_dir, "frames", round_no, shot_id)
         if path:
-            return path if inside(out_dir, path) else None
+            return path if own_file(out_dir, path) else None
     return None
 
 
@@ -527,7 +530,7 @@ def bridge_frame(out_dir: Path, shot_id: str, last: bool) -> Path | None:
     if not SHOT_ID_RE.match(shot_id):
         return None
     kept = out_dir / "media" / "ends" / f"{shot_id}.jpg"
-    if last and kept.exists() and inside(out_dir, kept):
+    if last and own_file(out_dir, kept):
         return kept
     return newest_frame(out_dir, shot_id)
 
@@ -1528,6 +1531,14 @@ def selftest() -> int:
             except Unreachable as err:
                 moved = str(err)
             checks.append(("a request that carries the key does not follow a redirect", moved is not None and landed["n"] == 0))
+            open_line = ""
+            try:
+                http("http://queue.evil.test/x", "test-key")
+            except Unreachable:
+                open_line = "it was sent"
+            except Stop as err:
+                open_line = str(err)
+            checks.append(("the key is never sent over an open connection", "only sent over https" in open_line and "test-key" not in open_line))
 
             refused = None
             try:
@@ -1559,6 +1570,15 @@ def selftest() -> int:
             relinked = plan(linked_run, "test/image", "flux", {"shot_01"}, replace=False)
             checks.append(("a frame that is a link out of the run folder is never uploaded",
                            not linked or newest_frame(linked_run, "shot_01") is None))
+            if linked:
+                keyed_run, _ = clean_run("own-key-file")
+                (keyed_run / ".env").write_text("FAL_KEY=not-a-key\n")
+                (keyed_run / "frames" / "round-1").mkdir(parents=True)
+                (keyed_run / "frames" / "round-1" / "shot_01.png").symlink_to("../../.env")
+                (keyed_run / "media" / "ends").mkdir(parents=True)
+                (keyed_run / "media" / "ends" / "shot_01.jpg").symlink_to("../../.env")
+                checks.append(("a frame that is a link to the run's own key file is never uploaded",
+                               newest_frame(keyed_run, "shot_01") is None and bridge_frame(keyed_run, "shot_01", True) is None))
             forced = plan(linked_run, "test/image", "flux", {"shot_01"}, replace=True)
             checks.append(("and it is never made again over the file it points to, with or without --replace",
                            not linked or (not relinked["jobs"] and not forced["jobs"] and "link out of this folder" in forced["skipped"][0][1])))
