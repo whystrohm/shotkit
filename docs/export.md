@@ -116,6 +116,10 @@ and under them: what the critic said, what was flagged, why a picture was picked
 was picked over. A deck from `sk deliver` leaves those out and keeps the plan's own words,
 such as why each shot is there. Read those before you send it.
 
+An optional shot with no picture and no clip is left out of every file. The shots after it
+move up, so the deck, the cut, the subtitles and the edit list all run the same length. The
+shots keep their numbers, and `delivery.json` names the one that was left out.
+
 Pictures and clips go out as they are, byte for byte. Some generators write the prompt into
 the file itself, so check that first if your prompts are private.
 

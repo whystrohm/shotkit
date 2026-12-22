@@ -52,10 +52,9 @@ from xml.sax.saxutils import escape
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import export as exporter  # noqa: E402
 from _shotkit import (  # noqa: E402
-    Stop, find_frame, folder_ref, iso_instant, load_json, lock_picture, own_file, own_folder, sha256_file,
+    Stop, find_frame, folder_ref, inside, iso_instant, load_json, own_file, own_folder, sha256_file,
 )
-from approve import _empty_shots, _latest_critiques, approve, status  # noqa: E402
-from validate_provenance import validate_tree  # noqa: E402
+from approve import _empty_shots, _latest_critiques, approve, delivery_errors, status  # noqa: E402
 
 TARGETS = ("deck", "edit", "cut", "stills")
 DEFAULT = ("deck", "edit")
@@ -89,8 +88,7 @@ def standing_approval(out_dir: Path) -> dict:
     if not newest["holds"]:
         raise Refused(3, f"the approval by {newest['by']} no longer holds: {newest['why']}. "
                          "Look again, then approve the delivery again")
-    # As approve.py asks it: a picture from an old round may be gone. The ones in use may not.
-    broken = validate_tree(out_dir, frames_optional=True, with_approvals=False).errors
+    broken = delivery_errors(out_dir)
     if broken:
         raise Refused(3, f"the run does not pass its checks: {broken[0].splitlines()[0]}. Run: sk validate {out_dir}")
     return newest
@@ -116,6 +114,9 @@ def copy_checked(out_dir: Path, rel: str, dest_root: Path, digest: str | None = 
     source, dest = out_dir / rel, dest_root / rel
     if not own_file(out_dir, source):
         raise Refused(6, f"{rel} went away while this was working. Run it again")
+    # A path with `..` or through a link can be inside the run and still land outside the copy.
+    if not inside(dest_root, dest):
+        raise Refused(3, f"{rel} is a path that leaves the folder, so it is not used")
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, dest)
     copied = sha256_file(dest)
@@ -141,19 +142,9 @@ def make_stage(out_dir: Path, stage: Path, approval: dict, files: dict[str, dict
                         ("media/media.json", approval.get("media_sha256"))):
         if digest:
             take(rel, digest)
-    # The plan's own record, the checks behind the approval, and the approval itself.
-    for rel in ("run.json", approval["_ref"], *(f["critique_ref"] for f in approval["frames"].values())):
+    # The plan's own record, and the checks, which name the generator behind each picture.
+    for rel in ("run.json", *(f["critique_ref"] for f in approval["frames"].values())):
         take(rel)
-    # A check can name its picture by another path with the same bytes, such as media/desk.png.
-    latest = _latest_critiques(out_dir)
-    for shot, kinds in files.items():
-        ref = latest[shot]["image_ref"] if "frame" in kinds else None
-        if ref and Path(ref) != Path(kinds["frame"]["path"]):
-            take(ref, kinds["frame"]["sha256"])
-    for item in shots.get("locks") or []:
-        picture = lock_picture(out_dir, item) if isinstance(item, dict) else None
-        if picture:
-            take(picture.relative_to(out_dir).as_posix())
     for kinds in files.values():
         for entry in kinds.values():
             take(entry["path"], entry["sha256"])
@@ -266,6 +257,16 @@ def verify(folder: Path) -> dict:
     return doc
 
 
+def clear_abandoned(home: Path) -> None:
+    """Remove half-made folders a day old, left by a run that was killed outright."""
+    for old in home.glob(".making-*"):
+        try:
+            if old.is_dir() and not old.is_symlink() and time.time() - old.stat().st_mtime > 86400:
+                shutil.rmtree(old, ignore_errors=True)
+        except FileNotFoundError:
+            pass  # another run cleared it first
+
+
 def deliver(out_dir: Path, targets: list[str], check_only: bool = False, browser: str | None = "find",
             before_publish=None) -> tuple[Path | None, dict]:
     """Make the delivery, or return the one already made from the same approval."""
@@ -292,11 +293,13 @@ def deliver(out_dir: Path, targets: list[str], check_only: bool = False, browser
     if check_only:
         return None, doc
 
+    package = None
     try:
         home = own_folder(out_dir, out_dir / "export")
         home.mkdir(exist_ok=True)
         home = own_folder(out_dir, home / "deliveries")
         home.mkdir(exist_ok=True)
+        clear_abandoned(home)
     except OSError as err:
         raise Refused(5, f"cannot write in {out_dir / 'export'} ({err.strerror or err})") from None
     final = home / delivery_id
@@ -306,17 +309,14 @@ def deliver(out_dir: Path, targets: list[str], check_only: bool = False, browser
             raise Refused(6, f"{final} holds another delivery. It was left as it is")
         return final, made
 
-    for old in home.glob(".making-*"):  # left by a run that was killed outright
-        if old.is_dir() and not old.is_symlink() and time.time() - old.stat().st_mtime > 86400:
-            shutil.rmtree(old, ignore_errors=True)
-    package = Path(tempfile.mkdtemp(prefix=".making-", dir=home))
     try:
+        package = Path(tempfile.mkdtemp(prefix=".making-", dir=home))
         with tempfile.TemporaryDirectory() as tmp:
             stage = Path(tmp).resolve() / "run"
             stage.mkdir()
             taken = make_stage(out_dir, stage, approval, files)
             try:
-                report = exporter.export(stage, targets, browser=browser, final=True)
+                report = exporter.export(stage, targets, browser=browser, final=approval)
             except Stop as stop:
                 raise Refused(5, str(stop)) from None
             made_in_full(report, files, doc["left_out"])
@@ -357,7 +357,8 @@ def deliver(out_dir: Path, targets: list[str], check_only: bool = False, browser
     except OSError as err:
         raise Refused(5, f"could not write the delivery ({err.strerror or err}). Nothing was delivered") from None
     finally:
-        shutil.rmtree(package, ignore_errors=True)
+        if package:
+            shutil.rmtree(package, ignore_errors=True)
 
 
 # --------------------------------------------------------------------------
@@ -533,6 +534,32 @@ def selftest() -> int:
         os.utime(old, (0, 0))
         deliver(run, ["edit"], browser=None)
         checks.append(("a folder left by a run that was killed is cleared, and one in use is not", not old.exists() and new.exists()))
+        # A check may name its picture by any path that ends in the same bytes. None of them is copied.
+        for label, ref in (("through a link and back out", "ln/../../frames/round-2/shot_02.png"), ("by its full path", None)):
+            run = fresh(sign=False)
+            (run / "ln").symlink_to(run / "frames/round-1", target_is_directory=True)
+            path = run / "critiques/round-2/shot_02.critique.json"
+            check = json.loads(path.read_text())
+            check["image_ref"] = ref or str(run.resolve() / "frames/round-2/shot_02.png")
+            path.write_text(json.dumps(check))
+            approve(run, "Dana Reyes", "delivery", None)
+            around = sorted(p.name for p in run.parent.iterdir())
+            made = deliver(run, list(DEFAULT), browser=None)[0]
+            with zipfile.ZipFile(made / "storyboard.pptx") as zf:
+                cover = zf.read("ppt/slides/slide1.xml").decode()
+            checks.append((f"a check that names its picture {label} is delivered, and its cover says who approved",
+                           "Dana Reyes" in cover and sorted(p.name for p in run.parent.iterdir()) == around))
+        box = run.parent / "box" / "stage"
+        box.mkdir(parents=True)
+        try:
+            copy_checked(run, "ln/../../frames/round-2/shot_02.png", box)
+            escaped = True
+        except Refused:
+            escaped = False
+        checks.append(("a copy that would land outside the working folder is refused, and nothing is written",
+                       not escaped and [p.name for p in box.parent.iterdir()] == ["stage"] and not any(box.iterdir())))
+        shutil.rmtree(box.parent)
+
         run = fresh()  # made before the disk fills up
         with mock.patch.object(shutil, "copyfile", side_effect=OSError(28, "No space left on device")):
             checks.append(("a full disk leaves no half delivery", refuses(run, 5, "No space left")))
@@ -549,6 +576,10 @@ def selftest() -> int:
         checks.append(("a delivery is not approved while a shot has no picture and no clip", "shot_02" in needs))
         (run / "clips/round-1/shot_02.mp4").write_bytes(b"clip only")
         approve(run, "Dana Reyes", "delivery", None)
+        old_check = run / "critiques/round-2/shot_02.critique.json"
+        old_check.write_bytes((worked / "critiques/round-2/shot_02.critique.json").read_bytes())
+        approve(run, "Dana Reyes", "delivery", None, at="2027-01-31T09:00:00Z")
+        checks.append(("the old check of a frame that is gone does not block it", status(run)[0][-1]["holds"]))
         checks.append(("a deck that would call a clip-only shot still to make is refused", refuses(run, 3, "shot_02")))
         only, made = deliver(run, ["edit"], browser=None)
         checks.append(("a shot that is only a clip is approved and shipped as a clip",
@@ -609,6 +640,9 @@ def main() -> int:
     except Stop as stop:
         print(f"shotkit: {stop}", file=sys.stderr)
         return getattr(stop, "code", 5)
+    except OSError as err:
+        print(f"shotkit: cannot read or write {err.filename or 'a file'} ({err.strerror or err})", file=sys.stderr)
+        return 5
     if final is None:
         print(f"Ready to ship: {', '.join(doc['targets'])}. Approved by {doc['approved']['by']}. Nothing was written.")
     else:

@@ -523,16 +523,16 @@ def theme_xml(c: dict, display: Face, body: Face) -> str:
         return f'<a:latin typeface="{clean(face.family)}"/><a:ea typeface=""/><a:cs typeface=""/>'
 
     fills = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>' * 3
-    return (XML + '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Shotkit">'
-            '<a:themeElements><a:clrScheme name="Shotkit">'
+    return (XML + '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Storyboard">'
+            '<a:themeElements><a:clrScheme name="Storyboard">'
             f'<a:dk1><a:srgbClr val="{c["p_ink"]}"/></a:dk1><a:lt1><a:srgbClr val="{c["paper"]}"/></a:lt1>'
             f'<a:dk2><a:srgbClr val="{c["bg"]}"/></a:dk2><a:lt2><a:srgbClr val="{c["ink"]}"/></a:lt2>'
             f'<a:accent1><a:srgbClr val="{c["accent"]}"/></a:accent1><a:accent2><a:srgbClr val="{c["muted"]}"/></a:accent2>'
             f'<a:accent3><a:srgbClr val="{c["ink3"]}"/></a:accent3><a:accent4><a:srgbClr val="{c["rule"]}"/></a:accent4>'
             f'<a:accent5><a:srgbClr val="{c["p_muted"]}"/></a:accent5><a:accent6><a:srgbClr val="{c["surface"]}"/></a:accent6>'
             f'<a:hlink><a:srgbClr val="{c["accent"]}"/></a:hlink><a:folHlink><a:srgbClr val="{c["muted"]}"/></a:folHlink></a:clrScheme>'
-            f'<a:fontScheme name="Shotkit"><a:majorFont>{font(display)}</a:majorFont><a:minorFont>{font(body)}</a:minorFont></a:fontScheme>'
-            f'<a:fmtScheme name="Shotkit"><a:fillStyleLst>{fills}</a:fillStyleLst>'
+            f'<a:fontScheme name="Storyboard"><a:majorFont>{font(display)}</a:majorFont><a:minorFont>{font(body)}</a:minorFont></a:fontScheme>'
+            f'<a:fmtScheme name="Storyboard"><a:fillStyleLst>{fills}</a:fillStyleLst>'
             '<a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>'
             '<a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>'
             '<a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst>'
@@ -772,9 +772,11 @@ class Words:
             return text
         if kind == "design":
             return "Drawn from the brand lock" + (f" · {source['card']} card" if source.get("card") else "")
-        if kind == "missing":
+        if kind == "missing" and not has:
             return "To shoot"
         gen = self.generator(shot)
+        if kind == "missing" and not gen:
+            return "Added"  # it was on the list to shoot, and there is a picture now
         return ("Generated" if has else "To generate") + (f" · {gen}" if gen else "")
 
     def to_make(self, shot: dict) -> str:
@@ -1085,7 +1087,8 @@ def make_deck(page: Page, dest: Path, scratch: Path) -> dict:
             out.append(("Plan", words.scrub(shot["rationale"]), 2))
         return out
 
-    count = len(shots)
+    last_n = str(shots[-1]["n"])
+    count = max(len(shots), int(last_n) if last_n.isdigit() else 0)  # numbers stay as planned when a shot is left out
     segs = [(x, x["end"] - x["start"]) for x in in_cut]
     for shot in shown:
         s = Slide(f"Shot {shot['n']}", c["bg"])
@@ -1264,7 +1267,7 @@ def make_deck(page: Page, dest: Path, scratch: Path) -> dict:
             bits.append("Optional, not in the cut.")
         source = shot.get("source") or {}
         need = next((f["note"] for f in shot.get("flags") or [] if f.get("level") == "missing"), "")
-        if source.get("type") == "missing":
+        if words.picture(shot) == "To shoot":
             bits.append("To shoot." + (f" {need}" if need else ""))
         else:
             bits.append(words.picture(shot) + ".")
@@ -1545,8 +1548,9 @@ def make_edit(page: Page, dest: Path) -> dict:
     rows.writerow(["Shot", "Beat", "In", "Out", "Seconds", "Size", "Angle", "Move", "Focus", "What we see", "On screen", "Voice", "Sound", "Picture", "File"])
     for s in shots:
         source = s.get("source") or {}
-        made = "Generated" if s["clips"] or s["frames"] else "To generate"
-        picture = {"own": "Your footage", "design": "Drawn in code", "missing": "To shoot"}.get(source.get("type"), made)
+        has = bool(s["clips"] or s["frames"])
+        picture = {"own": "Your footage", "design": "Drawn in code", "missing": "Added" if has else "To shoot"}.get(
+            source.get("type"), "Generated" if has else "To generate")
         file = (s["clips"][-1]["path"] if s["clips"] else s["frames"][-1]["path"] if s["frames"] else "")
         rows.writerow(csv_cell(cell) for cell in [
             s["n"], s.get("beat") or "", timecode(s["start"]), timecode(s["end"]), f"{s['end'] - s['start']:g}",
@@ -1604,22 +1608,39 @@ def default_sizes(aspect: str | None) -> list[str]:
     return [own, "4x5"] if w / h < 0.8 else [own]
 
 
-def without_review(data: dict) -> None:
-    """Take the team's own notes off the shots: what the critic said, what was flagged, why a
-    picture was picked and what it was picked over. The plan's words stay."""
+def ready_to_send(data: dict, approval: dict) -> None:
+    """
+    Make a run's data fit to leave the team.
+
+    The team's own notes come off: what the critic said, what was flagged, why a picture was
+    picked and what it was picked over. The plan's words stay. An optional shot nobody filled
+    goes, and the shots after it move up, so the deck, the cut, the subtitles and the edit
+    list all run the same length.
+    """
+    data["approvals"] = [{"what": approval["what"], "by": approval["by"], "at": approval["at"], "holds": True}]
+    kept, gap = [], 0.0
     for shot in data["shots"]:
+        if not shot["frames"] and not shot["clips"]:
+            gap += shot["end"] - shot["start"] if timed(shot) else 0.0
+            continue
+        kept.append(shot)
+        for item, keys in [(shot, ("start", "end")), *((o, ("enter_at", "exit_at")) for o in shot["overlays"])]:
+            for key in keys:
+                if gap and isinstance(item.get(key), (int, float)):
+                    item[key] = round(item[key] - gap, 3)
         source = {k: v for k, v in (shot.get("source") or {}).items() if k not in ("why", "considered")}
         made_by = next((c["generator"] for c in reversed(shot.get("critiques") or []) if c.get("generator")), None)
-        if made_by and source.get("type") in (None, "generate"):
+        if made_by and source.get("type") in (None, "generate", "missing"):
             source.setdefault("model", made_by)
         shot.update(source=source, critiques=[], flags=[])
+    data["shots"] = kept
 
 
 def export(out_dir: Path, what: list[str], sizes: list[str] | None = None, music: Path | None = None,
-           browser: str | None = "find", web_fonts: bool = True, final: bool = False) -> dict:
+           browser: str | None = "find", web_fonts: bool = True, final: dict | None = None) -> dict:
     """Make the asked-for files. Returns what was made, and `skipped` for what could not be.
 
-    `final` is for files that leave the team: they carry no review notes.
+    `final` is the approval behind files that leave the team. See ready_to_send.
     """
     out_dir = out_dir.resolve()
     if not (out_dir / "shots.json").is_file():
@@ -1633,7 +1654,7 @@ def export(out_dir: Path, what: list[str], sizes: list[str] | None = None, music
         page = Page(out_dir, scratch, find_browser() if browser == "find" else browser, web_fonts)
         report["unchecked"], clips = unchecked(page.out_dir, page.shots)  # before the notes are taken off
         if final:
-            without_review(page.data)
+            ready_to_send(page.data, final)
         for kind in asked:
             try:
                 if kind == "stills":
@@ -1697,12 +1718,32 @@ def say(report: dict, out_dir: Path) -> None:
 # Selftest
 # --------------------------------------------------------------------------
 
+def _send_check() -> list[tuple[str, bool]]:
+    """An empty optional shot goes, and everything after it moves up by its length."""
+    def shot(n: int, start: float, end: float, clip: bool, kind: str = "generate") -> dict:
+        return {"id": f"shot_0{n}", "n": f"0{n}", "start": start, "end": end, "frames": [], "clips": [{"path": "x.mp4"}] if clip else [],
+                "critiques": [{"generator": "flux"}] if clip else [], "flags": [{"note": "private"}], "source": {"type": kind, "why": "private"},
+                "overlays": [{"id": "t", "content": "Hi", "enter_at": start + 0.5, "exit_at": end}]}
+
+    data = {"approvals": [], "shots": [shot(1, 0, 3, True), shot(2, 3, 5, False), shot(3, 5, 8, True, "missing"), shot(4, 8, 8, False)]}
+    ready_to_send(data, {"what": "delivery", "by": "Dana", "at": "2026-01-31T09:00:00Z", "note": "private"})
+    last = data["shots"][-1]
+    return [
+        ("an empty optional shot is left out of files to send, and the rest close up",
+         [(s["id"], s["start"], s["end"]) for s in data["shots"]] == [("shot_01", 0, 3), ("shot_03", 3.0, 6.0)]
+         and (last["overlays"][0]["enter_at"], last["overlays"][0]["exit_at"]) == (3.5, 6.0)),
+        ("a shot from the list to shoot that has its picture is not called still to shoot",
+         Words(data).picture(last).startswith("Generated")),
+        ("nothing private is left in the data", "private" not in str(data)),
+    ]
+
+
 def selftest() -> int:
     import json
     import xml.dom.minidom
 
     worked = Path(__file__).resolve().parent.parent / "skills" / "visual-asset-critic" / "examples" / "worked-run"
-    checks: list[tuple[str, bool]] = []
+    checks: list[tuple[str, bool]] = _send_check()
     notes: list[str] = []
     with tempfile.TemporaryDirectory() as tmp:
         run = Path(tmp) / "run"
@@ -1794,7 +1835,7 @@ def selftest() -> int:
             own_kinds = [re.search(r'<p:cSld name="([^"]*)"', zf.read(f"ppt/slides/slide{i}.xml").decode()).group(1)
                          for i in range(1, len([n for n in parts if "/slides/" in n]) + 1)]
         everything = " ".join(said.values())
-        with zipfile.ZipFile(export(own, ["deck"], browser=None, final=True)["deck"]["file"]) as zf:
+        with zipfile.ZipFile(export(own, ["deck"], browser=None, final={"what": "delivery", "by": "Dana", "at": "2026-01-31T09:00:00Z"})["deck"]["file"]) as zf:
             sent = " ".join(zf.read(n).decode() for n in zf.namelist() if n.endswith(".xml"))
         private = ("on the light", "Also weighed", "Critic", "Hands on the desk, close. Not in")
         checks.append(("a deck made to be sent leaves out the picks and the flags, and a draft keeps them",

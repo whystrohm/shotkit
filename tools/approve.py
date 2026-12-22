@@ -121,6 +121,15 @@ def _empty_shots(out_dir: Path) -> tuple[list[str], list[str]]:
     return [s for s in empty if s not in optional], [s for s in empty if s in optional]
 
 
+def delivery_errors(out_dir: Path) -> list[str]:
+    """What keeps a run from being delivered: the plan's own errors, then the run's. A picture
+    from an old round may be gone. The ones in use may not, which status() sees to."""
+    from validate_provenance import validate_tree  # here, because that module reads this one
+    from validate_shots import validate_set
+
+    return validate_set(out_dir / "shots.json")[0] or validate_tree(out_dir, frames_optional=True, with_approvals=False).errors
+
+
 def _shot_ids(out_dir: Path) -> list[str]:
     doc, err = load_json(out_dir / "shots.json")
     if err or not isinstance(doc, dict):
@@ -207,7 +216,8 @@ def status(out_dir: Path) -> tuple[list[dict], list[str]]:
                     checked_images[shot_id] = _in_use_problem(out_dir, shot_id, now)
                 if checked_images[shot_id]:
                     why.append(checked_images[shot_id])
-            extra = sorted(set(latest) - set(doc["frames"]))
+            # In a delivery a shot can be a clip whose frame is gone and whose old check is not.
+            extra = sorted(set(latest) - set(doc["frames"])) if doc["what"] == "frames" else []
             if extra:
                 why.append("it does not cover " + ", ".join(extra))
         doc["holds"] = not why
@@ -242,7 +252,8 @@ def approve(out_dir: Path, by: str, what: str, note: str | None, at: str | None 
     if what in ("frames", "delivery"):
         from validate_provenance import validate_tree  # here, because that module reads this one
 
-        chain_errors = validate_tree(out_dir, frames_optional=True, with_approvals=False).errors
+        chain_errors = (delivery_errors(out_dir) if what == "delivery"
+                        else validate_tree(out_dir, frames_optional=True, with_approvals=False).errors)
         latest, shot_ids = _latest_critiques(out_dir), _shot_ids(out_dir)
         if chain_errors:
             raise Stop(f"the run does not pass its checks, so its {what} cannot be approved. Run: sk validate "
@@ -354,6 +365,10 @@ def selftest() -> int:
         checks.append(("an older clip is no rival, and a clip named for no shot is found",
                        other_clips(clips, _shot_ids(clips)) == ([], ["clips/round-2/shot_02 final.mov"])))
         approve(clips, "Dana Reyes", "delivery", None)
+        plan_text = (clips / "shots.json").read_text()
+        (clips / "shots.json").write_text(plan_text.replace('"framing"', '"framingg"', 1))
+        checks.append(("a plan that fails its own checks cannot be delivered", any("framing" in e for e in delivery_errors(clips))))
+        (clips / "shots.json").write_text(plan_text)
         checks.append(("an approval of the delivery holds", status(clips)[0][-1]["holds"]))
         (clips / "clips/round-2/shot_01.mov").write_bytes(b"another take")
         checks.append(("a second clip beside it ends the approval", "shot_01.mov" in status(clips)[0][-1]["why"]))

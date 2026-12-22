@@ -400,14 +400,19 @@ def other_clips(output_dir: Path, shot_ids: list[str]) -> tuple[list[str], list[
     A rival is named for a shot and sits beside or after the clip in use, so someone looking
     in the folder could take it for the one that ships: shot_01.mov next to shot_01.mp4, or a
     newer shot_01.MP4 on a disk that tells capitals apart. A stray is named for no shot in
-    the plan, such as "shot_02 final.mov". An older round of a shot is neither.
+    the plan, such as "shot_02 final.mov", or lies outside the round folders. An older round of a shot is neither.
     """
+    def is_clip(path: Path) -> bool:
+        return path.suffix.lstrip(".").lower() in CLIP_EXTS and not path.name.startswith(".") and path.is_file()
+
     in_use = {shot: find_clip(output_dir, shot) for shot in shot_ids}
     rounds = {shot: int(path.parent.name[len("round-"):]) for shot, path in in_use.items() if path}
-    rivals, strays = [], []
+    base = output_dir / "clips"
+    loose = sorted(base.iterdir()) if base.is_dir() and inside(output_dir, base) else []
+    rivals, strays = [], [str(path.relative_to(output_dir)) for path in loose if is_clip(path)]
     for round_no, directory in round_dirs(output_dir, "clips"):
         for path in sorted(directory.iterdir()):
-            if path.suffix.lstrip(".").lower() not in CLIP_EXTS or path.name.startswith(".") or not path.is_file():
+            if not is_clip(path):
                 continue
             shot = next((s for s in (path.stem, path.stem.lower()) if s in in_use), None)
             if shot is None:
