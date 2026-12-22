@@ -11,9 +11,10 @@ second thing down: who approved, when, and exactly what they approved, by hash.
   approve.py --selftest
 
 Each approval is one new file in output/approvals/. Nothing is edited, so run.json and
-the pinned plan are left alone. An approval of the plan holds while shots.json has the
-hash it had. An approval of the frames holds while each shot's latest critique and
-reviewed image still match. `sk validate` and the board say when one no longer holds.
+the pinned plan are left alone. An approval holds while shots.json, the on-screen text and
+the brand lock have the hashes they had. An approval of the frames also needs each shot's
+latest critique and reviewed image to match, and that image to be the one the board and
+the export use: a newer frame nobody has checked ends it. `sk validate` and the board say when one no longer holds.
 
 What this is not. The name is whatever was typed. It is a record, not a signature, and
 it does not prove who was at the keyboard.
@@ -31,8 +32,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shotkit import (  # noqa: E402
-    ISO_INSTANT_RE, RUN_ID_RE, Stop, critique_paths, iso_instant, links_work, load_json, own_file, own_folder,
-    sha256_file,
+    ISO_INSTANT_RE, RUN_ID_RE, Stop, critique_paths, find_frame, folder_ref, iso_instant, links_work, load_json,
+    own_file, own_folder, sha256_file, twin_pictures,
 )
 
 WHAT = ("plan", "frames")
@@ -69,6 +70,27 @@ def _reviewed_image_matches(out_dir: Path, critique: dict) -> bool:
         return own_file(out_dir, path) and sha256_file(path) == expected
     except OSError:
         return False
+
+
+def _in_use_problem(out_dir: Path, shot_id: str, critique: dict) -> str | None:
+    """Why the picture the board and the export use is not the one that was checked, or None."""
+    if any(shot == shot_id for _, shot, _ in twin_pictures(out_dir)):
+        return f"{shot_id} has two pictures in one round"
+    if not _reviewed_image_matches(out_dir, critique):
+        return f"{shot_id}'s reviewed image is missing or changed"
+    in_use = find_frame(out_dir, shot_id)
+    if in_use is not None and in_use.resolve() != (out_dir / critique["image_ref"]).resolve():
+        return f"{shot_id} now uses {in_use.relative_to(out_dir)}, which nobody has checked"
+    return None
+
+
+def _pins(out_dir: Path) -> dict[str, str]:
+    """The hashes of the on-screen text and the brand lock, for the files this run has."""
+    shots, _ = load_json(out_dir / "shots.json")
+    lock = folder_ref(out_dir, (shots or {}).get("brand_lock_ref") if isinstance(shots, dict) else None,
+                      "brand-lock.snapshot.md")[1]
+    files = {"text_overlays_sha256": out_dir / "text-overlays.json", "brand_lock_sha256": lock}
+    return {key: sha256_file(path) for key, path in files.items() if path is not None and own_file(out_dir, path)}
 
 
 def _shot_ids(out_dir: Path) -> list[str]:
@@ -120,13 +142,18 @@ def status(out_dir: Path) -> tuple[list[dict], list[str]]:
     shots_path = out_dir / "shots.json"
     shots_now = sha256_file(shots_path) if shots_path.is_file() else None
     latest = _latest_critiques(out_dir)
-    checked_images = {}
+    pins = _pins(out_dir)
+    checked_images: dict[str, str | None] = {}
     for doc in docs:
         why = []
         if doc.get("run_id") and run_id and doc["run_id"] != run_id:
             why.append("it belongs to another run")
         if doc["shots_sha256"] != shots_now:
             why.append("the plan has changed since")
+        # Approvals written before 3.10.2 do not name these two, so they are not held to them.
+        for key, name in (("text_overlays_sha256", "the on-screen text"), ("brand_lock_sha256", "the brand lock")):
+            if key in doc and doc[key] != pins.get(key):
+                why.append(f"{name} has changed since")
         if doc["what"] == "frames":
             for shot_id, was in sorted(doc["frames"].items()):
                 now = latest.get(shot_id)
@@ -134,9 +161,9 @@ def status(out_dir: Path) -> tuple[list[dict], list[str]]:
                     why.append(f"{shot_id} has changed since")
                     continue
                 if shot_id not in checked_images:
-                    checked_images[shot_id] = _reviewed_image_matches(out_dir, now)
-                if not checked_images[shot_id]:
-                    why.append(f"{shot_id}'s reviewed image is missing or changed")
+                    checked_images[shot_id] = _in_use_problem(out_dir, shot_id, now)
+                if checked_images[shot_id]:
+                    why.append(checked_images[shot_id])
             extra = sorted(set(latest) - set(doc["frames"]))
             if extra:
                 why.append("it does not cover " + ", ".join(extra))
@@ -165,6 +192,7 @@ def approve(out_dir: Path, by: str, what: str, note: str | None, at: str | None 
         "at": at or iso_instant(),
         "what": what,
         "shots_sha256": sha256_file(shots_path),
+        **_pins(out_dir),
     }
     if note and note.strip():
         doc["note"] = note.strip()
@@ -184,6 +212,10 @@ def approve(out_dir: Path, by: str, what: str, note: str | None, at: str | None 
         if unavailable:
             raise Stop("frames can be approved when their reviewed images match. Missing or changed: "
                        + ", ".join(unavailable))
+        problems = [p for p in (_in_use_problem(out_dir, s, latest[s]) for s in shot_ids) if p]
+        if problems:
+            raise Stop("frames can be approved when the pictures in use are the ones that were checked: "
+                       + "; ".join(problems))
         doc["frames"] = {s: {k: latest[s][k] for k in ("round", "critique_ref", "critique_sha256")} for s in shot_ids}
     folder = own_folder(out_dir, out_dir / "approvals")
     folder.mkdir(exist_ok=True)
@@ -265,6 +297,56 @@ def selftest() -> int:
 
         (run / "approvals" / "bad.json").write_text('{"by": "", "what": "film"}')
         checks.append(("a malformed approval file is reported", any("bad.json" in e for e in status(run)[1])))
+
+    # The picture in use has to be the picture that was checked.
+    with tempfile.TemporaryDirectory() as tmp:
+        run = Path(tmp) / "run"
+        shutil.copytree(worked, run)
+        approve(run, "Dana Reyes", "plan", None)
+        approve(run, "Dana Reyes", "frames", None)
+
+        def held() -> dict[str, dict]:
+            return {d["what"]: d for d in status(run)[0]}
+
+        def refusal() -> str:
+            try:
+                approve(run, "Dana Reyes", "frames", None).unlink()
+                return ""
+            except Stop as stop:
+                return str(stop)
+
+        newer = run / "frames" / "round-3" / "shot_02.png"
+        newer.parent.mkdir()
+        newer.write_bytes((run / "frames" / "round-1" / "shot_01.png").read_bytes())
+        now = held()
+        checks.append(("a newer frame nobody checked ends a frames approval, and not the plan's",
+                       not now["frames"]["holds"] and "round-3" in now["frames"]["why"] and now["plan"]["holds"]))
+        checks.append(("frames are not approved while a newer frame is unchecked", bool(refusal())))
+        shutil.rmtree(newer.parent)
+        checks.append(("the approval holds again once that frame is gone", held()["frames"]["holds"]))
+
+        twin = run / "frames" / "round-2" / "shot_02.jpg"
+        twin.write_bytes((run / "frames" / "round-1" / "shot_01.png").read_bytes())
+        now = held()["frames"]
+        checks.append(("a second picture for one shot in one round ends a frames approval",
+                       not now["holds"] and "two pictures" in now["why"]))
+        checks.append(("frames are not approved while a shot has two pictures in one round", bool(refusal())))
+        twin.unlink()
+
+        for name, words in (("text-overlays.json", "on-screen text"), ("brand-lock.snapshot.md", "brand lock")):
+            path = run / name
+            was = path.read_bytes()
+            path.write_bytes(was + b"\n")
+            now = held()
+            checks.append((f"both approvals end when the {words} changes",
+                           all(not d["holds"] and words in d["why"] for d in now.values())))
+            path.write_bytes(was)
+        # An approval from before 3.10.2 names neither file, and is held only to what it names.
+        for path in (run / "approvals").glob("*.json"):
+            doc = json.loads(path.read_text())
+            doc.pop("text_overlays_sha256"), doc.pop("brand_lock_sha256")
+            path.write_text(json.dumps(doc))
+        checks.append(("an approval written before 3.10.2 still holds", all(d["holds"] for d in held().values())))
 
     with tempfile.TemporaryDirectory() as tmp:
         run = Path(tmp) / "run"

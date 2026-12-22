@@ -1,6 +1,6 @@
 ---
 name: storyboard-html-preview
-description: Render a shotkit storyboard (shots.json, text-overlays.json, brand-lock.snapshot.md) into one self-contained HTML preview that a reviewer can open, share or print. Use when the user asks to preview, share, export or print a storyboard or shot list, for example "preview the storyboard", "share this storyboard", "export the storyboard to HTML" or "a print version of the shot list". A request to share, export or print something that is not a storyboard is not for this skill. It runs when the user asks for it; storyboard-architect offers it and does not start it.
+description: Render a shotkit storyboard (shots.json, text-overlays.json, brand-lock.snapshot.md) into one HTML preview page that a reviewer can open, share or print. Use when the user asks to preview, share, export or print a storyboard or shot list, for example "preview the storyboard", "share this storyboard", "export the storyboard to HTML" or "a print version of the shot list". A request to share, export or print something that is not a storyboard is not for this skill. It runs when the user asks for it; storyboard-architect offers it and does not start it.
 ---
 
 # Storyboard HTML Preview
@@ -220,8 +220,16 @@ path relative to the output root:
 
 This works when the whole output folder is zipped and shared.
 
-For hard-copy print (a single file with no folder structure), the skill can offer to inline
-frames as base64. Ask the user which they prefer if frames are present.
+The page on its own, moved or sent by email, loses its pictures. When the user wants to send
+or share the preview, embed them so the one file is enough:
+
+```bash
+~/.claude/shotkit-tools/sk preview output/ --inline-images
+# from a repo clone:
+# tools/sk preview output/ --inline-images
+```
+
+The file grows by about a third more than the frames weigh.
 
 If a shot's `assets.generated` entry carries a `sha256` and the file no longer matches it,
 render the frame but say so on the page. That mismatch means the frame changed after it was

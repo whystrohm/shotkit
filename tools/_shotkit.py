@@ -83,6 +83,7 @@ SNAPSHOT_TAKEN_RE = re.compile(r"<!--\s*snapshot taken:\s*(.+?)\s*-->")
 SNAPSHOT_SOURCE_RE = re.compile(r"<!--\s*source:\s*(.+?)\s*-->")
 
 IMAGE_EXTS = ("png", "jpg", "jpeg", "webp")
+CLIP_EXTS = ("mp4", "mov", "m4v", "webm")
 
 
 # --------------------------------------------------------------------------
@@ -380,6 +381,23 @@ def find_frame(output_dir: Path, shot_id: str, round_no: int | None = None) -> P
             if own_file(output_dir, candidate):
                 return candidate
     return None
+
+
+def twin_pictures(output_dir: Path) -> list[tuple[int, str, list[str]]]:
+    """
+    Shots with more than one picture in one round: [(round, shot id, file names)].
+
+    A round holds one picture per shot. With shot_02.png beside shot_02.jpg the tools can
+    show one and check the other, so neither the review nor an approval means anything.
+    """
+    twins: list[tuple[int, str, list[str]]] = []
+    for round_no, directory in round_dirs(output_dir, "frames"):
+        names: dict[str, list[str]] = {}
+        for path in sorted(directory.iterdir()):
+            if path.suffix.lstrip(".").lower() in IMAGE_EXTS and not path.name.startswith("."):
+                names.setdefault(path.stem, []).append(path.name)
+        twins += [(round_no, shot, found) for shot, found in names.items() if len(found) > 1]
+    return twins
 
 
 def inside(root: Path, path: Path) -> bool:

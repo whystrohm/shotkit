@@ -4,6 +4,38 @@ All notable changes to shotkit are documented here. Format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [3.10.2] - 2026-12-22
+
+Review fixes. A check that should have failed could pass, an approval could outlive the
+picture it was given for, and clips with a character in them could not be made.
+
+### Fixed
+
+- **`sk validate` fails a run with no `run.json`.** Before, it skipped the run check and
+  passed, with `--require-accept` too. A misspelled option is now an error, not ignored,
+  and the folder may come before or after the options.
+- **An approval of the frames ends when a newer frame takes over.** Before, a frame made
+  after the approval and never checked was shown and exported while the approval still
+  held, and the deck still said "Approved".
+- **Two pictures for one shot in one round is an error.** With `shot_02.png` beside
+  `shot_02.jpg`, the check could read one and the board and the export use the other.
+- **Clips with a character in them are made.** The prompt rules ask a clip to name its
+  start frame under `# refs:`, and `sk generate` skipped every clip that did. It now starts
+  the clip from that frame. It holds the clip back when the line names an older frame of
+  the shot or any other picture.
+
+### Changed
+
+- An approval also records the on-screen text and the brand lock, and ends when either
+  changes. Moving text on the live board counts. An approval made before 3.10.2 is held
+  only to what it recorded.
+- `sk export` names every picture in use that no check accepted, and every clip it used.
+  Clips have no check yet, and `sk validate` warns when a run has them.
+- `sk validate` on a Canvas draft says it is a draft that still has to be planned, not a
+  list of missing fields.
+- `sk preview` says that its pictures are read from the folder, and that `--inline-images`
+  makes one file that can be sent. The preview skill uses it for sharing.
+
 ## [3.10.1] - 2026-12-16
 
 A security fix for run folders that come from someone else, and two fixes to the rough cut

@@ -560,6 +560,30 @@ def resolve_refs(out_dir: Path, refs: list[str]) -> tuple[list[Path], str | None
     return found, None
 
 
+def start_frame(out_dir: Path, shot_id: str, refs: list[Path], frame: Path | None,
+                end_frame: Path | None) -> tuple[Path | None, str | None]:
+    """
+    The frame a clip starts from when its prompt names one under `# refs:`, or why not.
+
+    A clip is sent with its start frame, and a bridge with its two ends. Any other picture
+    on the line would be left out of a request that is paid for, so the shot is held back.
+    """
+    named = [r.resolve() for r in refs]
+    if end_frame is not None:
+        ends = [p.resolve() for p in (frame, end_frame) if p is not None]
+        if all(r in ends for r in named):
+            return frame, None
+        return None, "its prompt names a picture under '# refs:' that is not one of the two frames it bridges"
+    frames_home = out_dir.resolve() / "frames"
+    if len(named) != 1 or frames_home not in named[0].parents:
+        return None, ("a clip is sent with one picture, the frame it starts from. List only that frame "
+                      "under '# refs:', as frames/round-N/<shot>.<ext>")
+    if named[0].stem == shot_id and frame is not None and named[0] != frame.resolve():
+        return None, (f"its prompt starts from {refs[0].relative_to(out_dir)}, and the shot's newest frame is "
+                      f"{frame.relative_to(out_dir)}. Name the newest one under '# refs:'")
+    return refs[0], None
+
+
 def load_models() -> dict:
     data, err = load_json(MODELS_FILE)
     if err or not isinstance(data, dict):
@@ -656,19 +680,24 @@ def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | N
             # The prompt was written to go with pictures. Sent without them it is paid for
             # and wrong, so a shot whose pictures cannot all be sent is not sent at all.
             if video:
-                skipped.append((shot_id, "a clip starts from its frame; '# refs:' is for pictures"))
-                continue
-            if ref_key(schema) is None:
+                # The start frame, named the way visual-prompt-forge asks for it. It is
+                # settled below, once a bridge's two ends are known.
+                refs, why = resolve_refs(out_dir, entry["refs"])
+                if why:
+                    skipped.append((shot_id, why))
+                    continue
+            elif ref_key(schema) is None:
                 skipped.append((shot_id, f"its prompt lists pictures under '# refs:', and {endpoint} "
                                          "takes no reference pictures. Use a model that does, such as flux-3-edit"))
                 continue
-            refs, why = resolve_refs(out_dir, entry["refs"])
-            most = schema["properties"][ref_key(schema)].get("maxItems")
-            if not why and isinstance(most, int) and len(refs) > most:
-                why = f"its prompt lists {len(refs)} pictures and {endpoint} takes at most {most}"
-            if why:
-                skipped.append((shot_id, why))
-                continue
+            else:
+                refs, why = resolve_refs(out_dir, entry["refs"])
+                most = schema["properties"][ref_key(schema)].get("maxItems")
+                if not why and isinstance(most, int) and len(refs) > most:
+                    why = f"its prompt lists {len(refs)} pictures and {endpoint} takes at most {most}"
+                if why:
+                    skipped.append((shot_id, why))
+                    continue
         if video and source.get("type") == "generate" and source.get("start") and source.get("end"):
             # A bridge: it starts where one shot ends and ends where the next begins.
             frame = bridge_frame(out_dir, str(source["start"]), last=True) or frame
@@ -676,6 +705,12 @@ def plan(out_dir: Path, model: str, prompts_from: str | None, only: set[str] | N
             if end_frame is not None and not any(k in schema["properties"] for k in END_IMAGE_KEYS):
                 skipped.append((shot_id, f"{endpoint} takes no end frame, so it cannot bridge two shots. Use one that does."))
                 continue
+        if video and refs:
+            frame, why = start_frame(out_dir, shot_id, refs, frame, end_frame)
+            if why:
+                skipped.append((shot_id, why))
+                continue
+            refs = []  # sent as the start frame, not as references
         if video and frame is None:
             skipped.append((shot_id, "no frame to start the clip from"))
             continue
@@ -1131,6 +1166,33 @@ def selftest() -> int:
 
             clips = plan(run, "test/video", "flux", {"shot_02"}, replace=False)
             sent = clips["jobs"][0]["input"]
+
+            # The prompt names its start frame under `# refs:`, as visual-prompt-forge asks.
+            named = Path(tmp) / "named-start"
+            shutil.copytree(run, named)
+            motion = named / "prompts" / "round-2" / "revised-flux.txt"
+            body = motion.read_text()
+
+            def clip_with(refs: str) -> dict:
+                motion.write_text(re.sub(r"(?m)^(#.*\bshot_02\b.*)$", r"\1\n# refs: " + refs, body, count=1))
+                return plan(named, "test/video", "flux", {"shot_02"}, replace=False)
+
+            newest = str(newest_frame(named, "shot_02").relative_to(named))
+            named_plan = clip_with(newest)
+            checks.append(("a clip whose prompt names its own frame under '# refs:' is made, from that frame",
+                           len(named_plan["jobs"]) == 1 and named_plan["jobs"][0]["input"] == sent
+                           and named_plan["jobs"][0]["refs"] == []))
+            (named / "frames" / "round-9").mkdir()
+            shutil.copy(named / newest, named / "frames" / "round-9" / Path(newest).name)
+            checks.append(("a clip whose prompt names an older frame of its shot is held back",
+                           "newest frame" in dict(clip_with(newest)["skipped"]).get("shot_02", "")))
+            shutil.rmtree(named / "frames" / "round-9")
+            (named / "locks").mkdir(exist_ok=True)
+            shutil.copy(named / newest, named / "locks" / "lock_founder.png")
+            checks.append(("a clip whose prompt lists a lock picture as well is held back, not sent without it",
+                           "one picture" in dict(clip_with(newest + ", locks/lock_founder.png")["skipped"]).get("shot_02", "")))
+            checks.append(("a clip whose named frame is not on disk is held back",
+                           "not a file" in dict(clip_with("frames/round-1/shot_77.png")["skipped"]).get("shot_02", "")))
             checks.append(("a video model starts from the shot's frame", str(sent.get("start_image_url", "")).startswith("data:image/png;base64,")))
             checks.append(("and gets the shortest length that covers the shot", sent.get("duration") == "5"))
             checks.append(("a clip is silent when the plan does not ask for sound", sent.get("generate_audio") is False))

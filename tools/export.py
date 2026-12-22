@@ -182,6 +182,19 @@ class Page:
             return [first] + list(pool.map(lambda job: self.shoot(*job), jobs[1:]))
 
 
+def unchecked(shots: list[dict]) -> tuple[list[str], list[str]]:
+    """(shots whose picture in use is not one a check accepted, shots whose clip is used)."""
+    pictures = []
+    for shot in shots:
+        if not shot["frames"]:
+            continue
+        last = shot["critiques"][-1] if shot["critiques"] else {}
+        if not (board.shot_status(shot) == "accept" and last.get("image_ok") is True
+                and last.get("image_ref") == shot["frames"][-1]["path"]):
+            pictures.append(shot["id"])
+    return pictures, [s["id"] for s in shots if s["clips"]]
+
+
 def framed(shots: list[dict]) -> tuple[list[dict], list[str]]:
     """The shots that have a frame, and the ids of those that do not."""
     return [s for s in shots if s["frames"]], [s["id"] for s in shots if not s["frames"]]
@@ -1611,6 +1624,8 @@ def export(out_dir: Path, what: list[str], sizes: list[str] | None = None, music
                 if what:  # asked for by name: it is an error, not something to skip
                     raise
                 report["skipped"].append(f"{kind}: {stop}")
+        report["unchecked"], clips = unchecked(page.shots)
+        report["unchecked_clips"] = clips if "cut" in report or "edit" in report else []
     return report
 
 
@@ -1646,6 +1661,10 @@ def say(report: dict, out_dir: Path) -> None:
             print(f"           no picture yet, named in the list as to make: {', '.join(r['missing'])}")
     for line in report["skipped"]:
         print(f"  skipped  {line}")
+    if report.get("unchecked"):
+        print(f"  note     no check has accepted the picture used for: {', '.join(report['unchecked'])}")
+    if report.get("unchecked_clips"):
+        print(f"  note     clips are not checked by anything, so watch them first: {', '.join(report['unchecked_clips'])}")
 
 
 # --------------------------------------------------------------------------
@@ -1694,6 +1713,24 @@ def selftest() -> int:
             first = zf.read(f"ppt/slides/slide{kinds.index('Shot 01') + 1}.xml").decode()
             spoken = [zf.read(f"ppt/notesSlides/notesSlide{i}.xml").decode() for i in range(1, slide_count + 1)
                       if f"ppt/notesSlides/notesSlide{i}.xml" in names]
+        checks.append(("a run whose pictures were all checked exports with no note", report["unchecked"] == []))
+        swapped = Path(tmp) / "swapped"
+        shutil.copytree(worked, swapped)
+        from approve import approve as sign
+        sign(swapped, "Dana Reyes", "frames", None)
+        signed = export(swapped, ["deck"], browser=None)["deck"]["file"]
+        with zipfile.ZipFile(signed) as zf:
+            says = any("Approved: the frames" in zf.read(n).decode() for n in zf.namelist() if n.startswith("ppt/slides/slide"))
+        (swapped / "frames" / "round-3").mkdir()
+        shutil.copy(swapped / "frames" / "round-1" / "shot_01.png", swapped / "frames" / "round-3" / "shot_02.png")
+        (swapped / "clips" / "round-1").mkdir(parents=True)
+        (swapped / "clips" / "round-1" / "shot_01.mp4").write_bytes(b"clip")
+        after = export(swapped, ["deck", "edit"], browser=None)
+        with zipfile.ZipFile(after["deck"]["file"]) as zf:
+            still = any("Approved: the frames" in zf.read(n).decode() for n in zf.namelist() if n.startswith("ppt/slides/slide"))
+        checks.append(("the deck says the frames are approved, and stops when one is replaced by an unchecked one", says and not still))
+        checks.append(("the export names the picture no check accepted, and the clip", after["unchecked"] == ["shot_02"]
+                       and after["unchecked_clips"] == ["shot_01"]))
         checks.append(("the deck is a zip whose every part is well-formed XML", parsed))
         checks.append(("every part the deck points to is in the deck", targets_ok))
         checks.append(("every slide is declared in the content types", all(f"/ppt/slides/slide{i}.xml" in types for i in range(1, slide_count + 1))))

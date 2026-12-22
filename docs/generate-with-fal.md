@@ -95,6 +95,10 @@ A video model starts from a shot's frame, so make and check the stills first.
 ~/.claude/shotkit-tools/sk generate output/ --model kling --yes
 ```
 
+A clip prompt may name the frame it starts from on its `# refs:` line, and a long piece
+always does. It has to be the shot's newest frame, and the only picture on the line. A
+shot that lists anything else is held back with the reason.
+
 Each clip is saved as `output/clips/round-N/shot_NN.mp4` and plays on the board under
 its frame. The clip length is the shortest the model offers that covers the shot.
 

@@ -107,14 +107,28 @@ case "$cmd" in
     py="$(python_for 1)"; [[ -z "$py" ]] && exit 1
     PYTHON="$py" "${TOOLS}/check.sh" "$@" ;;
   validate)
-    out="${1:-output/}"; status=0
+    # The folder may come before or after the options. The options go to the run check,
+    # which refuses one it does not know.
+    out=""; status=0; flags=()
+    for arg in "$@"; do
+      if [[ "$arg" == -* ]]; then flags+=("$arg")
+      elif [[ -z "$out" ]]; then out="$arg"
+      else echo "shotkit: sk validate takes one folder, and got '$out' and '$arg'" >&2; exit 2; fi
+    done
+    out="${out:-output/}"
+    if [[ -f "${out%/}/run.json" ]] && grep -q '"editorialDraft"' "${out%/}/run.json"; then
+      echo "shotkit: this is a Canvas draft: a script cut into shots, with no framing, angle or motion yet." >&2
+      echo "         It is not a finished plan, so there is nothing to validate. Ask Claude Code to plan it" >&2
+      echo "         as a storyboard, and run this on the folder that makes." >&2
+      exit 1
+    fi
     run_tool 1 validate_shots.py "$out" || status=1
     if [[ -f "${out%/}/brand-lock.snapshot.md" ]]; then
       run_tool 1 validate_brand_lock.py --snapshot "${out%/}/brand-lock.snapshot.md" || status=1
     fi
-    if [[ -f "${out%/}/run.json" ]]; then
-      run_tool 1 validate_provenance.py "$out" "${@:2}" || status=1
-    fi
+    # Always, not only when run.json is there: a run with no run.json has nothing that ties
+    # its pictures to its plan, and the check says so.
+    run_tool 1 validate_provenance.py "$out" ${flags[@]+"${flags[@]}"} || status=1
     if compgen -G "${out%/}/prompts/round-*/*.txt" >/dev/null || compgen -G "${out%/}/prompts/locks/*.txt" >/dev/null; then
       run_tool 1 validate_prompts.py "$out" || status=1
     fi

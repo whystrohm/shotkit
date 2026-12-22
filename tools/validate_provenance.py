@@ -20,6 +20,9 @@ Checks:
      same verdict path is a real conflict, not a silent overwrite.
   9. Every frame on disk has a critique for its round. An unreviewed frame is the
      failure mode where a re-roll slips past the gate on a stale ACCEPT.
+     A round holds one picture per shot: two files under one shot id is an error, since
+     the tools could show one and check the other. A clip has no review yet, so a clip on
+     disk is a warning: nothing here says anyone looked at it.
  10. Every shot has at least one critique, and the latest verdict per shot is reported.
  11. Shots recorded as post_only still owe compositing work.
  12. Long form. A shot in a scene that ends on ACCEPT was compared with the picture of
@@ -53,6 +56,7 @@ except ImportError:
     sys.exit(1)
 
 from _shotkit import (
+    CLIP_EXTS,
     IMAGE_EXTS,
     REPO_ROOT,
     critique_paths,
@@ -62,6 +66,7 @@ from _shotkit import (
     round_dirs,
     run_id_timestamp,
     sha256_file,
+    twin_pictures,
 )
 from validate_critique import _load_schema as _load_critique_schema
 from validate_critique import validate_doc as validate_critique_doc
@@ -366,6 +371,23 @@ def check_coverage(report: Report, run_doc: dict | None) -> None:
                     f"coverage: frames/round-{round_no}/{path.name} has no critique for "
                     f"round {round_no}; it was never reviewed"
                 )
+
+    for round_no, shot, names in twin_pictures(report.output_dir):
+        report.errors.append(
+            f"coverage: frames/round-{round_no} holds {' and '.join(names)}. A round has one "
+            f"picture per shot; keep the one that was checked"
+        )
+
+    clips = sorted({
+        path.stem for _, directory in round_dirs(report.output_dir, "clips")
+        for path in directory.iterdir()
+        if path.suffix.lstrip(".").lower() in CLIP_EXTS and not path.name.startswith(".")
+    })
+    if clips:
+        report.warnings.append(
+            f"coverage: the clips of {', '.join(clips)} are not covered by any check or approval. "
+            f"Watch them before you hand the cut over"
+        )
 
     for shot_id in shot_ids:
         entry = report.shots.get(shot_id)
@@ -693,6 +715,24 @@ def selftest() -> int:
             print("  FAIL  selftest: --frames-optional let an edited frame through")
             ok = False
 
+    # Two pictures under one shot id in one round, and a clip nothing has checked.
+    with tempfile.TemporaryDirectory() as tmp:
+        scratch = Path(tmp) / "run"
+        shutil.copytree(WORKED_RUN, scratch)
+        (scratch / "clips" / "round-1").mkdir(parents=True)
+        (scratch / "clips" / "round-1" / "shot_01.mp4").write_bytes(b"clip")
+        clip = validate_tree(scratch)
+        shutil.copy(scratch / "frames/round-1/shot_01.png", scratch / "frames/round-2/shot_02.jpg")
+        twin = validate_tree(scratch)
+        for label, good in (
+            ("a clip is named as not checked, and is not an error",
+             not clip.errors and any("clips of shot_01" in w for w in clip.warnings)),
+            ("two pictures for one shot in one round is an error",
+             any("shot_02.jpg and shot_02.png" in e for e in twin.errors)),
+        ):
+            print(f"  {'ok  ' if good else 'FAIL'}  selftest: {label}")
+            ok = ok and good
+
     # Long form. Give the worked run a scene, a lock with a picture, and a master, and
     # prove an accepted frame has to have been compared with them.
     with tempfile.TemporaryDirectory() as tmp:
@@ -804,6 +844,13 @@ def main() -> int:
         return 2
     if "--selftest" in args:
         return selftest()
+
+    known = {"--require-accept", "--frames-optional", "--json", "--examples", "--selftest"}
+    unknown = [a for a in args if a.startswith("-") and a not in known]
+    if unknown:
+        # A misspelled gate that is ignored is a gate that passes.
+        print(f"ERROR: unknown option {unknown[0]}. Known: {', '.join(sorted(known))}")
+        return 2
 
     require_accept = "--require-accept" in args
     as_json = "--json" in args

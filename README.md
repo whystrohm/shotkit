@@ -125,7 +125,7 @@ price, let the critic check the frames, move shots and pin notes, then cut every
 ## Try Canvas
 
 Canvas 3.8.1 is the current Mac download. It needs Python 3.10 or later. The Claude Code
-plugin is 3.10.1.
+plugin is 3.10.2.
 
 1. From the [latest release](https://github.com/whystrohm/shotkit/releases/latest), download
    `shotkit-canvas-v3.8.1.zip` and its `.zip.sha256` into their own folder.
