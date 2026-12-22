@@ -1343,7 +1343,6 @@ def make_deck(page: Page, dest: Path, scratch: Path) -> dict:
         optional_n = sum(1 for x in shots if not timed(x))
         label(s, M, SH - 30, 500, f"{optional_n} optional shot{'s' if optional_n != 1 else ''} listed, not in the cut"
               if optional_n else "Every shot is in the cut", c["p_muted"])
-        label(s, SW - M - 200, SH - 30, 200, "Exported by Shotkit", c["p_muted"], align="r")
         s.notes = ["The script, shot by shot: time, on-screen text, voiceover and what the picture is. Optional shots are "
                    "listed but are not in the cut. It is on paper so it prints."]
         slides.append(s)
@@ -1800,6 +1799,7 @@ def selftest() -> int:
         private = ("on the light", "Also weighed", "Critic", "Hands on the desk, close. Not in")
         checks.append(("a deck made to be sent leaves out the picks and the flags, and a draft keeps them",
                        not any(p in sent for p in private) and all(p in everything for p in (private[0], private[1], private[3]))))
+        checks.append(("a deck does not name the tool that made it", "Exported by" not in everything))
         checks.append(("and keeps the plan's own words", "A close detail, if one is shot" in sent or "portrait-room chocolate back" in sent))
         checks.append(("no slide or note names a picture by an internal id like m22", not MEDIA_ID.search(everything)))
         checks.append(("a picture of yours is named by its file", "Your photo \u00b7 portrait-room chocolate back" in everything))

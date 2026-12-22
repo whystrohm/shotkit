@@ -30,6 +30,8 @@ at all.
 - A WebP frame shows in the deck, as a JPEG copy, when `ffmpeg` is installed. Before, its
   slide said the frame was still to make. Without `ffmpeg` the export now names it.
 - The shot list calls a finished picture "Generated". Before, it always said "To generate".
+- The deck no longer says "Exported by Shotkit" on its script sheet. The guide already said
+  no such line is added.
 - Two approvals recorded in the same second keep their order, so the later one counts.
 
 ### Changed
